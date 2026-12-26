@@ -1,0 +1,19 @@
+services:
+  emr-api:
+    build:
+      context: ..
+      dockerfile: environment/Dockerfile
+    container_name: clawhunt-p16798-emr
+    environment:
+      - EMR_DB_PATH=/app/data/emr.db
+      - EMR_PII_SALT=harbor-emr-synthetic-salt-v1
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz').read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    read_only: false
+    tmpfs:
+      - /tmp

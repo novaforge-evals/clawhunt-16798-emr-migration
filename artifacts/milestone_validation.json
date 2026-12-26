@@ -1,0 +1,43 @@
+{
+  "valid": true,
+  "dag_nodes": [
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5"
+  ],
+  "topological_order": [
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5"
+  ],
+  "edges": [
+    [
+      "M1",
+      "M2"
+    ],
+    [
+      "M2",
+      "M3"
+    ],
+    [
+      "M3",
+      "M4"
+    ],
+    [
+      "M4",
+      "M5"
+    ]
+  ],
+  "checkpoints": [
+    "check_m1.py",
+    "check_m2.py",
+    "check_m3.py",
+    "check_m4.py",
+    "check_m5.py"
+  ],
+  "metric_records": 5
+}

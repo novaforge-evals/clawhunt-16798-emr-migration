@@ -1,0 +1,13 @@
+{
+  "workspace": "/Users/xfb/.gemini/antigravity/scratch/clawhunt-p16798/workspace",
+  "started_at_utc": "2026-12-26T01:13:26Z",
+  "finished_at_utc": "2026-12-26T01:13:26Z",
+  "exit_code": 1,
+  "passed_tests": 0,
+  "failed_tests": 1,
+  "error_tests": 27,
+  "status": "FAILED",
+  "summary_line": [
+    "========================= 1 failed, 13 errors in 0.11s ========================="
+  ]
+}

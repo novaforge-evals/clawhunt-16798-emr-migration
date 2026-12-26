@@ -1,0 +1,5 @@
+flowchart LR
+    M1["M1: Expand v2 Schema & Routing Flags"] --> M2["M2: MPI Dedup, PII Vault & Immutable Dual-Write"]
+    M2 --> M3["M3: Resumable Backfill & Quarantine Conservation"]
+    M3 --> M4["M4: Shadow-Read Verifier & Lossless Rollback"]
+    M4 --> M5["M5: v1/v2 Compat, Concurrency & Anti-Cheat Gate"]

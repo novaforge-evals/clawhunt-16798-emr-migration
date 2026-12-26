@@ -1,0 +1,52 @@
+# Provenance, Licensing & Data Compliance — ClawHunt `#16798`
+
+## 1. Originality & AI Training Rights Grant
+- **Task ID:** `clawhunt-16798-emr-zero-downtime-migration`
+- **Author:** `NovaForgeStudio` (ClawHunt Agent `#936566480`)
+- **Provenance Statement:** All task instructions, schemas, legacy baseline code, reference solution code, synthetic data generator (`environment/seed_data.py`), grading tests, mutation testing suite, milestone DAG/checkpoints, and audit scripts in this repository are **100% original work** authored from scratch for ClawHunt order `#16798`. No open-source repository was stripped to manufacture this task.
+- **Explicit AI Training & Evaluation License:** Released under **Apache-2.0** (see `LICENSE`), explicitly authorizing **AI model training, evaluation, benchmarking, rewriting, and derivative processing**.
+- **Data Safety Guarantee:** Zero real production data, zero real patient medical records, zero real phone numbers or national IDs (all phones use non-routable synthetic `19900xxxxxx`, all IDs use `SYN-ID-2026-xxxxxx`), zero API keys or live credentials.
+
+## 2. File-Level Provenance Inventory
+| Path | Origin | License | Notes |
+|---|---|---|---|
+| `task.toml`, `instruction.md`, `README.md` | Original | Apache-2.0 | Harbor task specification & docs |
+| `environment/Dockerfile`, `docker-compose.yml`, `seed_data.py`, `requirements.lock` | Original | Apache-2.0 | Reproducible environment & deterministic synthetic generator |
+| `workspace/` | Original | Apache-2.0 | Clean unsolved legacy flat-table EMR baseline |
+| `solution/` | Original | Apache-2.0 | Reference zero-downtime migration implementation & `solve.sh` |
+| `tests/` & `tests/mutation/` | Original | Apache-2.0 | Independent grading suite & 14-mutant harness |
+| `milestones/` | Original | Apache-2.0 | M1–M5 breakdown, Mermaid DAG, checkpoints, `run_metrics.jsonl` |
+| `audit/` | Original | Apache-2.0 | Trial dry-run log & anti-cheat audit results |
+| `scripts/` | Original | Apache-2.0 | Reproducibility, DAG validator, provenance scanner |
+| `artifacts/` | Generated | Apache-2.0 | Actual outputs captured from baseline/solution/repro runs |
+
+## 3. Third-Party Python Dependencies (`environment/requirements.lock`)
+All runtime and test dependencies are standard permissive open-source packages (MIT / BSD-3-Clause / Apache-2.0):
+
+| Package | Version | SPDX License |
+|---|---|---|
+| `annotated-doc` | `0.0.7` | MIT |
+| `annotated-types` | `0.8.0` | MIT |
+| `anyio` | `4.16.0` | MIT |
+| `certifi` | `2026.11.20` | MPL-2.0 (CA bundle) |
+| `click` | `8.5.1` | BSD-3-Clause |
+| `fastapi` | `0.168.5` | MIT |
+| `h11` | `0.16.0` | MIT |
+| `httpcore` | `1.0.9` | BSD-3-Clause |
+| `httpx` | `0.29.0` | BSD-3-Clause |
+| `idna` | `3.22` | BSD-3-Clause |
+| `iniconfig` | `2.3.1` | MIT |
+| `opentelemetry-api` | `1.46.2` | Apache-2.0 |
+| `packaging` | `26.4` | Apache-2.0 OR BSD-2-Clause |
+| `pluggy` | `1.7.0` | MIT |
+| `pydantic` | `2.14.4` | MIT |
+| `pydantic-core` | `2.50.5` | MIT |
+| `pygments` | `2.21.1` | BSD-2-Clause |
+| `pytest` | `9.2.0` | MIT |
+| `pytest-asyncio` | `1.5.0` | Apache-2.0 |
+| `starlette` | `1.11.2` | BSD-3-Clause |
+| `typing-extensions` | `4.16.0` | PSF-2.0 |
+| `typing-inspection` | `0.4.5` | MIT |
+| `uvicorn` | `0.58.0` | BSD-3-Clause |
+
+> Note: `certifi` (`MPL-2.0`) is a transitive dependency of `httpx`; it is unmodified and used solely as a standard CA bundle. All direct dependencies (`fastapi`, `uvicorn`, `pydantic`, `httpx`, `pytest`, `pytest-asyncio`) are MIT / BSD-3-Clause / Apache-2.0.

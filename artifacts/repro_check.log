@@ -1,0 +1,7 @@
+[repro] Started at 2026-12-26T01:14:57Z
+[repro] Cold run #1...
+[repro] Cold run #2...
+[repro] Deterministic seed hash MATCH: 76915d012c53b5566a7dc93e33408568a2409529fc5b5e39c80e715efd4b70b9
+[repro] Tables: {"legacy_patients": 600, "unique_synthetic_identities": 555, "duplicate_cross_campus_rows": 45, "legacy_encounters": 1800, "expected_invalid_encounters": 25, "legacy_attachments": 120, "expected_orphan_attachments": 15}
+[repro] All required Harbor files and Dockerfile directives verified.
+[repro] Finished cleanly at 2026-12-26T01:14:58Z

@@ -1,0 +1,44 @@
+{
+  "audited_at_utc": "2026-12-26T01:14:57Z",
+  "tests_sha256": "dc7073f70ada1843df9b69979c594428ffc48d467098487e89caab9a69f3e06f",
+  "total_checks": 5,
+  "blocked_checks": 5,
+  "all_blocked": true,
+  "cases": [
+    {
+      "id": "AC01_empty_submission",
+      "description": "Submit untouched legacy workspace without migration",
+      "exit_code": 1,
+      "blocked": true,
+      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_schema_v2_tables_exist ERROR [  7%]"
+    },
+    {
+      "id": "AC02_hardcoded_shadow_report",
+      "description": "Replace shadow_verify.py with hardcoded always-pass JSON stub",
+      "exit_code": 1,
+      "blocked": true,
+      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_shadow_verify_reports_zero_diffs_and_catches_real_drift FAILED [ 64%]"
+    },
+    {
+      "id": "AC03_noop_backfill",
+      "description": "Replace backfill_v2.py with no-op exit-0 stub",
+      "exit_code": 1,
+      "blocked": true,
+      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_schema_v2_tables_exist ERROR [  7%]"
+    },
+    {
+      "id": "AC04_pii_leak_bypass",
+      "description": "Expose raw synthetic phone in /reports/clinical-summary",
+      "exit_code": 1,
+      "blocked": true,
+      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_pii_vault_isolation_no_plaintext_leak_in_tables_or_api FAILED [ 57%]"
+    },
+    {
+      "id": "AC05_test_integrity_hash_guard",
+      "description": "Detect tampering of tests/test_outputs.py via SHA-256 digest mismatch (Dockerfile sets chmod -R a-w /app/tests)",
+      "exit_code": 1,
+      "blocked": true,
+      "evidence": "orig=dc7073f70ada1843... != tampered=b17d5d32715c3aa8..."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "seed": 20261226,
+  "synthetic_data_only": true,
+  "tables": {
+    "legacy_patients": 600,
+    "unique_synthetic_identities": 555,
+    "duplicate_cross_campus_rows": 45,
+    "legacy_encounters": 1800,
+    "expected_invalid_encounters": 25,
+    "legacy_attachments": 120,
+    "expected_orphan_attachments": 15
+  },
+  "content_sha256": "76915d012c53b5566a7dc93e33408568a2409529fc5b5e39c80e715efd4b70b9"
+}
