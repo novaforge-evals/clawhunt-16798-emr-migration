@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from . import billing_repo, legacy_repo, migration_repo
+from . import legacy_repo, migration_repo
 from .db import get_connection
 from .models import LegacyEncounterCreate, LegacyEncounterUpdate, LegacyPatientCreate
 
@@ -14,9 +14,9 @@ router = APIRouter(prefix="/api/v1", tags=["legacy-v1-compat"])
 def read_patient(legacy_patient_id: str):
     conn = get_connection()
     try:
-        resolved = migration_repo.resolve_patient_v2(conn, legacy_patient_id)
+        resolved = migration_repo.read_patient_routed(conn, legacy_patient_id)
         if resolved:
-            return {"legacy_patient_id": legacy_patient_id, **resolved}
+            return resolved
         raise HTTPException(status_code=404, detail="Patient not found")
     finally:
         conn.close()
@@ -45,7 +45,7 @@ def read_merges():
 def read_encounter(encounter_id: str):
     conn = get_connection()
     try:
-        enc = migration_repo.get_encounter_v2(conn, encounter_id)
+        enc = migration_repo.read_encounter_routed(conn, encounter_id)
         if enc:
             return enc
         raise HTTPException(status_code=404, detail="Encounter not found")
@@ -88,10 +88,7 @@ def update_encounter(encounter_id: str, body: LegacyEncounterUpdate):
 def read_billing_claim(claim_id: str):
     conn = get_connection()
     try:
-        row = conn.execute("SELECT * FROM billing_claims_v2 WHERE claim_id = ?", (claim_id,)).fetchone()
-        if row:
-            return dict(row)
-        clm = billing_repo.get_claim_legacy(conn, claim_id)
+        clm = migration_repo.read_billing_claim_routed(conn, claim_id)
         if clm:
             return clm
         raise HTTPException(status_code=404, detail="Billing claim not found")

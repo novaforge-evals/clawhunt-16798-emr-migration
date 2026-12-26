@@ -37,4 +37,3 @@ allow_internet = false
 
 [verifier]
 timeout_sec = 300.0
-environment_mode = "default"

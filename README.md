@@ -39,10 +39,10 @@ clawhunt-p16798/
 ├── tests/
 │   ├── verifier.sh                 # Independent Harbor verifier (writes /logs/verifier/reward.txt & JSON report)
 │   ├── test.sh                     # Harbor convention entrypoint
-│   ├── test_outputs.py             # 17 behavioral, safety, billing, concurrency, rollback & randomized-seed tests
+│   ├── test_outputs.py             # 19 behavioral, safety, billing, concurrency, rollback, routing, redaction & randomized-seed tests
 │   └── mutation/
-│       ├── mutation_runner.py      # 18-mutant semantic fault injection harness
-│       ├── mutation_report.json    # Actual mutation output (18/18 killed = 100.0%)
+│       ├── mutation_runner.py      # 20-mutant semantic fault injection harness
+│       ├── mutation_report.json    # Actual mutation output (20/20 killed = 100.0%)
 │       └── mutation_summary.md     # Human-readable mutation summary
 ├── milestones/
 │   ├── milestones.md               # M1–M5 breakdown & gates
@@ -65,13 +65,14 @@ clawhunt-p16798/
 ## Verification Summary (Real Executed Results)
 | Check | Result | Evidence |
 |---|---|---|
-| Docker Empty Baseline | `reward = 0.0` (`0 passed / 2 failed / 15 errors`, `0.33s`) | `artifacts/baseline_report.json` |
-| Docker Oracle Solution | `reward = 1.0` (`17 passed / 0 failed / 0 errors`, `2.20s`) | `artifacts/solution_report.json` |
+| Docker Empty Baseline | `reward = 0.0` (`0 passed / 3 failed / 16 errors`, `0.48s`) | `artifacts/baseline_report.json` |
+| Docker Oracle Solution | `reward = 1.0` (`19 passed / 0 failed / 0 errors`, `1.69s`) | `artifacts/solution_report.json` |
+| Harbor `0.31.0` Native CLI | **`nop = 0.0` (`0` errors), `oracle = 1.0` (`19/19`, `0` errors)** | `artifacts/harbor_031_validation.json` |
 | Round 1 Blind Trials (Pre-Tightening) | Flash `0.0` (`1/17`), Pro `0.0` (`1/17`) — caught 4 contract ambiguities | `audit/dry_run_log.md` |
 | Round 2 Blind Trials (Post-Tightening) | **Flash `1.0` (`17/17`, `1.45s`), Pro `1.0` (`17/17`, `1.54s`)** | `artifacts/blind_trial_r2_*_report.json` |
-| Semantic Mutation Testing | **18/18 killed (100.0%)** | `tests/mutation/mutation_summary.md` |
+| Semantic Mutation Testing | **20/20 killed (100.0%)** | `tests/mutation/mutation_summary.md` |
 | Anti-Cheat Audit | **6/6 blocked** (incl. clean Docker image check) | `audit/anti_cheat_audit.md` |
-| Milestones & DAG | **5/5 PASSED (`1.706s`)**, 9 nodes / 10 edges acyclic DAG | `artifacts/milestone_validation.json` |
+| Milestones & DAG | **5/5 PASSED (`1.089s`)**, 9 nodes / 10 edges acyclic DAG | `artifacts/milestone_validation.json` |
 | Determinism & Repro | Seed SHA-256 `a89273f284a97f016ae5bc12c0fe0934835605e560cf959cb88e0c899c818b43` | `artifacts/repro_check.log` |
 | Provenance & Leak Scan | `issue_hits = 0`, `dockerfile_answer_leaks = []`, `workspace_env_sync = true`, `passed = true` | `artifacts/provenance_scan.json` |
 
@@ -84,11 +85,15 @@ docker build -t clawhunt-p16798-env:latest environment
 docker run --rm -v "$(pwd)/tests:/tests:ro" -v "$(mktemp -d):/logs/verifier" \
   clawhunt-p16798-env:latest bash /tests/test.sh --report /logs/verifier/report.json
 
-# 3. Verify Oracle reference solution PASSES (reward=1.0, 17/17)
+# 3. Verify Oracle reference solution PASSES (reward=1.0, 19/19)
 docker run --rm -v "$(pwd)/solution:/solution:ro" -v "$(pwd)/tests:/tests:ro" -v "$(mktemp -d):/logs/verifier" \
   clawhunt-p16798-env:latest bash -c "bash /solution/solve.sh --workspace /app/workspace --db /app/data/emr.db && bash /tests/test.sh --report /logs/verifier/report.json"
 
-# 4. Run 18-mutant suite, 6-check anti-cheat, milestones, repro & provenance scans
+# 4. Run native Harbor 0.31.0 nop & oracle evaluations
+harbor run -p . -a nop
+harbor run -p . -a oracle
+
+# 5. Run 20-mutant suite, 6-check anti-cheat, milestones, repro & provenance scans
 python3 tests/mutation/mutation_runner.py
 bash audit/run_anticheat_checks.sh
 python3 scripts/run_dry_run_milestones.py

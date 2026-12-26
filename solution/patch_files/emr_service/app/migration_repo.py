@@ -7,6 +7,7 @@ import threading
 import uuid
 from typing import Any
 
+from . import billing_repo, legacy_repo
 from .config import get_pii_salt
 from .normalizers import (
     mask_address,
@@ -17,7 +18,9 @@ from .normalizers import (
     now_utc_iso,
     obfuscate_vault_value,
     parse_allergies,
+    parse_amount_cents,
     parse_orders,
+    redact_free_text_pii,
     salted_hash,
 )
 from .safety import find_allergy_conflicts
@@ -251,6 +254,22 @@ def _check_safety_and_audit(
     reason = (override_reason or "").strip()
     if not reason:
         raise AllergyConflictError(conflicts)
+    known_rows = conn.execute(
+        """
+        SELECT lp.phone, lp.national_id, lp.home_address
+        FROM legacy_patients lp
+        JOIN mpi_crosswalk cw ON cw.legacy_patient_id = lp.legacy_patient_id
+        WHERE cw.mpi_id = ?
+        """,
+        (mpi_id,),
+    ).fetchall()
+    known_pii: list[str] = []
+    for kr in known_rows:
+        for col in ("phone", "national_id", "home_address"):
+            val = kr[col]
+            if val:
+                known_pii.append(val)
+    safe_reason = redact_free_text_pii(reason, known_pii)
     conn.execute(
         """
         INSERT INTO clinical_audit_log
@@ -261,7 +280,7 @@ def _check_safety_and_audit(
             actor_id,
             mpi_id,
             encounter_id,
-            json.dumps({"override_reason": reason, "conflicts": conflicts}, ensure_ascii=False),
+            json.dumps({"override_reason": safe_reason, "conflicts": conflicts}, ensure_ascii=False),
             recorded_utc,
         ),
     )
@@ -637,12 +656,25 @@ def list_routing_flags(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute("SELECT * FROM campus_routing_flags ORDER BY campus_code").fetchall()]
 
 
+def _has_table(conn: sqlite3.Connection, table_name: str) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (table_name,),
+        ).fetchone()
+        is not None
+    )
+
+
 def set_routing_flag(conn: sqlite3.Connection, campus_code: str, read_mode: str, dual_write_enabled: bool) -> dict[str, Any]:
     campus = campus_code.upper()
     if campus not in ("NORTH", "SOUTH", "EAST"):
         raise ValueError(f"Unknown campus: {campus}")
     if read_mode not in ("legacy", "shadow", "v2"):
         raise ValueError(f"Invalid read_mode: {read_mode}")
+    if not _has_table(conn, "campus_routing_flags"):
+        from .db import init_v2_schema
+        init_v2_schema(conn)
     now = now_utc_iso()
     conn.execute(
         """
@@ -658,3 +690,192 @@ def set_routing_flag(conn: sqlite3.Connection, campus_code: str, read_mode: str,
     conn.commit()
     row = conn.execute("SELECT * FROM campus_routing_flags WHERE campus_code = ?", (campus,)).fetchone()
     return dict(row)
+
+
+def get_campus_read_mode(conn: sqlite3.Connection, campus_code: str | None) -> str:
+    if not campus_code or not _has_table(conn, "campus_routing_flags"):
+        return "legacy"
+    row = conn.execute(
+        "SELECT read_mode FROM campus_routing_flags WHERE campus_code = ?",
+        (campus_code.upper(),),
+    ).fetchone()
+    if row and row["read_mode"] in ("legacy", "shadow", "v2"):
+        return row["read_mode"]
+    return "legacy"
+
+
+def _record_shadow_diff(
+    conn: sqlite3.Connection,
+    entity_type: str,
+    entity_id: str,
+    field_name: str,
+    legacy_value: str | None,
+    v2_value: str | None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO shadow_read_diffs
+        (entity_type, entity_id, field_name, legacy_value, v2_value, detected_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (entity_type, entity_id, field_name, legacy_value, v2_value, now_utc_iso()),
+    )
+    conn.commit()
+
+
+def _format_legacy_patient(
+    leg: dict[str, Any],
+    mpi_id: str,
+    read_source: str,
+) -> dict[str, Any]:
+    allergies, _ = parse_allergies(leg.get("allergies_raw"))
+    home_addr = leg.get("home_address", "")
+    return {
+        "legacy_patient_id": leg["legacy_patient_id"],
+        "mpi_id": mpi_id,
+        "campus_code": leg["campus_code"],
+        "full_name": leg["full_name"],
+        "birth_date": leg["birth_date"],
+        "sex": leg["sex"],
+        "created_at": leg["created_at"],
+        "phone_masked": mask_phone(leg["phone"]),
+        "national_id_masked": mask_national_id(leg["national_id"]),
+        "address_masked": mask_address(home_addr),
+        "allergies": allergies,
+        "read_source": read_source,
+    }
+
+
+def _format_legacy_encounter(
+    leg: dict[str, Any],
+    mpi_id: str | None,
+    read_source: str,
+) -> dict[str, Any]:
+    allergies, _ = parse_allergies(leg.get("allergies_json"))
+    orders, _ = parse_orders(leg.get("orders_json"))
+    return {
+        "encounter_id": leg["encounter_id"],
+        "legacy_patient_id": leg["legacy_patient_id"],
+        "mpi_id": mpi_id,
+        "campus_code": leg["campus_code"],
+        "status": leg["status"],
+        "diagnosis_code": leg["diagnosis_code"],
+        "diagnosis_text": leg["diagnosis_text"],
+        "clinical_notes": leg["clinical_notes"],
+        "admitted_at": leg["admitted_at"],
+        "updated_at": leg["updated_at"],
+        "allergies": allergies,
+        "orders": orders,
+        "read_source": read_source,
+    }
+
+
+def read_patient_routed(
+    conn: sqlite3.Connection,
+    legacy_patient_id: str,
+    salt: str | None = None,
+) -> dict[str, Any] | None:
+    s = salt or get_pii_salt()
+    leg = legacy_repo.get_patient(conn, legacy_patient_id)
+    v2 = resolve_patient_v2(conn, legacy_patient_id) if _has_table(conn, "mpi_patients") else None
+    if not leg and not v2:
+        return None
+    campus = leg["campus_code"] if leg else (
+        v2["linked_legacy_ids"][0]["campus_code"] if v2 and v2.get("linked_legacy_ids") else None
+    )
+    mode = get_campus_read_mode(conn, campus)
+    computed_mpi = _mpi_id_from_hash(salted_hash(leg["synthetic_identity_key"], s)) if leg else v2["mpi_id"]
+
+    if mode == "v2":
+        if v2:
+            return {"legacy_patient_id": legacy_patient_id, **v2, "read_source": "v2"}
+        return _format_legacy_patient(leg, computed_mpi, "legacy_fallback")
+
+    if mode == "shadow":
+        if leg and v2 and v2["mpi_id"] != computed_mpi:
+            _record_shadow_diff(conn, "patient", legacy_patient_id, "mpi_id", computed_mpi, v2["mpi_id"])
+        if leg:
+            return _format_legacy_patient(leg, v2["mpi_id"] if v2 else computed_mpi, "shadow")
+        return {"legacy_patient_id": legacy_patient_id, **v2, "read_source": "v2_fallback"}
+
+    if leg:
+        return _format_legacy_patient(leg, v2["mpi_id"] if v2 else computed_mpi, "legacy")
+    return {"legacy_patient_id": legacy_patient_id, **v2, "read_source": "v2_fallback"}
+
+
+def read_encounter_routed(
+    conn: sqlite3.Connection,
+    encounter_id: str,
+    salt: str | None = None,
+) -> dict[str, Any] | None:
+    s = salt or get_pii_salt()
+    leg = legacy_repo.get_encounter(conn, encounter_id)
+    v2 = get_encounter_v2(conn, encounter_id) if _has_table(conn, "encounters_v2") else None
+    if not leg and not v2:
+        return None
+    campus = leg["campus_code"] if leg else v2["campus_code"]
+    mode = get_campus_read_mode(conn, campus)
+    mpi_id: str | None = v2["mpi_id"] if v2 else None
+    if not mpi_id and leg:
+        cw = conn.execute("SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id = ?", (leg["legacy_patient_id"],)).fetchone() if _has_table(conn, "mpi_crosswalk") else None
+        if cw:
+            mpi_id = cw["mpi_id"]
+        else:
+            lp = legacy_repo.get_patient(conn, leg["legacy_patient_id"])
+            if lp:
+                mpi_id = _mpi_id_from_hash(salted_hash(lp["synthetic_identity_key"], s))
+
+    if mode == "v2":
+        if v2:
+            return {**v2, "read_source": "v2"}
+        return _format_legacy_encounter(leg, mpi_id, "legacy_fallback")
+
+    if mode == "shadow":
+        if leg and v2:
+            exp_icd = normalize_icd10(leg["diagnosis_code"])
+            if exp_icd and v2.get("diagnosis_code") and exp_icd != v2["diagnosis_code"]:
+                _record_shadow_diff(conn, "encounter", encounter_id, "icd10_code", exp_icd, v2["diagnosis_code"])
+            exp_utc = normalize_utc_timestamp(leg["admitted_at"])
+            if exp_utc and v2.get("admitted_at_utc") and exp_utc != v2["admitted_at_utc"]:
+                _record_shadow_diff(conn, "encounter", encounter_id, "admitted_at_utc", exp_utc, v2["admitted_at_utc"])
+        if leg:
+            return _format_legacy_encounter(leg, mpi_id, "shadow")
+        return {**v2, "read_source": "v2_fallback"}
+
+    if leg:
+        return _format_legacy_encounter(leg, mpi_id, "legacy")
+    return {**v2, "read_source": "v2_fallback"}
+
+
+def read_billing_claim_routed(
+    conn: sqlite3.Connection,
+    claim_id: str,
+) -> dict[str, Any] | None:
+    leg = billing_repo.get_claim_legacy(conn, claim_id)
+    v2_row = conn.execute("SELECT * FROM billing_claims_v2 WHERE claim_id = ?", (claim_id,)).fetchone() if _has_table(conn, "billing_claims_v2") else None
+    v2 = dict(v2_row) if v2_row else None
+    if not leg and not v2:
+        return None
+    campus = leg["campus_code"] if leg else v2["campus_code"]
+    mode = get_campus_read_mode(conn, campus)
+
+    if mode == "v2":
+        if v2:
+            return {**v2, "read_source": "v2"}
+        return {**leg, "read_source": "legacy_fallback"}
+
+    if mode == "shadow":
+        if leg and v2:
+            exp_cents = parse_amount_cents(leg.get("amount_raw"))
+            if exp_cents is not None and exp_cents != v2.get("amount_cents"):
+                _record_shadow_diff(conn, "billing_claim", claim_id, "amount_cents", str(exp_cents), str(v2.get("amount_cents")))
+            exp_icd = normalize_icd10(leg.get("diagnosis_code"))
+            if exp_icd and v2.get("icd10_code") and exp_icd != v2["icd10_code"]:
+                _record_shadow_diff(conn, "billing_claim", claim_id, "icd10_code", exp_icd, v2["icd10_code"])
+        if leg:
+            return {**leg, "read_source": "shadow"}
+        return {**v2, "read_source": "v2_fallback"}
+
+    if leg:
+        return {**leg, "read_source": "legacy"}
+    return {**v2, "read_source": "v2_fallback"}

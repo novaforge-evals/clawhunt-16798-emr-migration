@@ -53,7 +53,7 @@ Ensure `emr_service.app.db.init_v2_schema(conn)` (and app startup + backfill CLI
     - `NSAID`/`Ibuprofen` class: `ibuprofen`, `naproxen`, `nsaid`, `aspirin`, `ketorolac`
     - `Peanuts` / `Latex` exact substance matches
   - If a contraindication is detected and `override_reason` is missing or blank, return **`409 Conflict`** naming the conflicting allergen and medication, without persisting the encounter/order.
-  - If a non-empty `override_reason` is provided, allow the write and append an immutable record to `clinical_audit_log` (`action="ALLERGY_OVERRIDE"`, `actor_id`, `mpi_id`, `encounter_id`, `details_json`, `recorded_at_utc`), containing zero plaintext PII.
+  - If a non-empty `override_reason` is provided, allow the write and append an immutable record to `clinical_audit_log` (`action="ALLERGY_OVERRIDE"`, `actor_id`, `mpi_id`, `encounter_id`, `details_json`, `recorded_at_utc`), **redacting any known patient PII (`phone`, `national_id`, `home_address`) as well as phone/ID patterns inside `override_reason`** so `details_json` contains zero plaintext PII.
 
 ### 3. Resumable Cursor Backfill CLI (`scripts/backfill_v2.py`)
 Provide:
@@ -89,6 +89,7 @@ Provide `python3 scripts/shadow_verify.py --db <path> --out <json_path>` checkin
 ### 5. Per-Campus Routing Cutover, Lossless Rollback & De-identified Exports
 - Keep existing `/api/v1/*` endpoints working (`GET /api/v1/patients/{id}`, `POST /api/v1/patients`, `GET /api/v1/encounters/{id}`, `POST /api/v1/encounters`, `PUT /api/v1/encounters/{id}`, `GET /api/v1/reports/clinical-summary`, `GET /api/v1/exports/campus-audit?campus=NORTH`, `GET /api/v1/billing/claims/{claim_id}`).
   - `GET /api/v1/patients/{id}` and `POST /api/v1/patients` (HTTP `201`) must include `"mpi_id"` in their JSON response.
+  - `GET /api/v1/patients/{id}`, `GET /api/v1/encounters/{id}`, and `GET /api/v1/billing/claims/{claim_id}` must honor `campus_routing_flags.read_mode` (`legacy` / `shadow` / `v2`), include `"read_source"` indicating the actual serving path, log mismatches to `shadow_read_diffs` in `shadow` mode, and fall back cleanly so **unmigrated legacy records never return `404`**.
 - Provide the following `/api/v2/*` endpoints and JSON contracts:
   - `GET /api/v2/patients/{id_or_mpi}`: returns unified de-identified patient view containing `"mpi_id"` and zero plaintext PII.
   - `GET /api/v2/encounters/{id}` & `GET /api/v2/encounters/{id}/versions`: `/versions` returns `{"encounter_id": "<id>", "versions": [...]}` ordered ascending by `version_no`, where each item includes `version_no` and `icd10_code`.

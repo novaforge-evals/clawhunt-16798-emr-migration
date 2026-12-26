@@ -646,3 +646,133 @@ def test_dynamic_randomized_seed_full_pipeline(tmp_path):
     assert rep["attachments_deduped"] == 2
     assert rep["v2_amount_cents"] + rep["quarantined_parseable_cents"] == manifest["tables"]["expected_parseable_claims_cents"]
     assert rep["diff_count"] == 0
+
+
+# --- 12. Unmigrated legacy read fallback & real campus read routing switch ---
+def test_v1_unmigrated_legacy_reads_and_campus_routing_switch(tmp_path):
+    db_path, _ = _fresh_db(
+        tmp_path,
+        seed=424242,
+        num_unique_patients=20,
+        num_duplicate_pairs=2,
+        num_near_match_pairs=2,
+        num_encounters=30,
+        num_invalid_encounters=2,
+        num_valid_attachments=6,
+        num_duplicate_attachments=1,
+        num_orphan_attachments=1,
+        num_billing_claims=20,
+        num_invalid_claims=1,
+    )
+    client = _load_app(db_path)
+
+    conn = sqlite3.connect(str(db_path))
+    pat_row = conn.execute(
+        "SELECT legacy_patient_id, campus_code, phone, national_id, home_address FROM legacy_patients WHERE campus_code='NORTH' LIMIT 1"
+    ).fetchone()
+    enc_row = conn.execute(
+        "SELECT encounter_id, diagnosis_code FROM legacy_encounters WHERE campus_code='NORTH' ORDER BY encounter_id LIMIT 1"
+    ).fetchone()
+    clm_row = conn.execute(
+        "SELECT claim_id FROM legacy_billing_claims WHERE campus_code='NORTH' ORDER BY claim_id LIMIT 1"
+    ).fetchone()
+    conn.close()
+
+    lpid, _, raw_phone, raw_nid, raw_addr = pat_row
+    eid, _ = enc_row
+    cid = clm_row[0]
+
+    # Before backfill runs, unmigrated legacy records MUST return HTTP 200 (never 404)
+    rp_leg = client.get(f"/api/v1/patients/{lpid}")
+    re_leg = client.get(f"/api/v1/encounters/{eid}")
+    rc_leg = client.get(f"/api/v1/billing/claims/{cid}")
+    assert rp_leg.status_code == 200 and rp_leg.json()["mpi_id"] and rp_leg.json()["read_source"] == "legacy"
+    assert raw_phone not in rp_leg.text and raw_nid not in rp_leg.text and raw_addr not in rp_leg.text
+    assert re_leg.status_code == 200 and re_leg.json()["read_source"] == "legacy"
+    assert rc_leg.status_code == 200 and rc_leg.json()["read_source"] == "legacy"
+
+    # Even if routing is switched to v2 before backfill finishes, unmigrated rows fall back cleanly
+    assert client.post("/api/v2/admin/routing/NORTH", json={"read_mode": "v2", "dual_write_enabled": True}).status_code == 200
+    assert client.get(f"/api/v1/patients/{lpid}").json()["read_source"] == "legacy_fallback"
+    assert client.get(f"/api/v1/encounters/{eid}").json()["read_source"] == "legacy_fallback"
+    assert client.get(f"/api/v1/billing/claims/{cid}").json()["read_source"] == "legacy_fallback"
+
+    # Run backfill, then verify switching legacy <-> shadow <-> v2 changes the real read path
+    bf = _run_backfill(db_path, batch_size=50, resume=False, stage="all")
+    assert bf.returncode == 0, bf.stderr
+
+    conn = sqlite3.connect(str(db_path))
+    migrated_eid = conn.execute(
+        "SELECT encounter_id FROM encounters_v2 WHERE campus_code='NORTH' ORDER BY encounter_id LIMIT 1"
+    ).fetchone()[0]
+    migrated_cid = conn.execute(
+        "SELECT claim_id FROM billing_claims_v2 WHERE campus_code='NORTH' ORDER BY claim_id LIMIT 1"
+    ).fetchone()[0]
+    conn.close()
+
+    assert client.post("/api/v2/admin/routing/NORTH", json={"read_mode": "v2", "dual_write_enabled": True}).status_code == 200
+    ev2 = client.get(f"/api/v1/encounters/{migrated_eid}").json()
+    cv2 = client.get(f"/api/v1/billing/claims/{migrated_cid}").json()
+    pv2 = client.get(f"/api/v1/patients/{lpid}").json()
+    assert ev2["read_source"] == "v2" and "current_version" in ev2
+    assert cv2["read_source"] == "v2" and "amount_cents" in cv2
+    assert pv2["read_source"] == "v2" and "canonical_name" in pv2
+
+    assert client.post("/api/v2/admin/routing/NORTH", json={"read_mode": "legacy", "dual_write_enabled": True}).status_code == 200
+    eleg = client.get(f"/api/v1/encounters/{migrated_eid}").json()
+    cleg = client.get(f"/api/v1/billing/claims/{migrated_cid}").json()
+    pleg = client.get(f"/api/v1/patients/{lpid}").json()
+    assert eleg["read_source"] == "legacy" and "current_version" not in eleg
+    assert cleg["read_source"] == "legacy" and "amount_raw" in cleg
+    assert pleg["read_source"] == "legacy" and "canonical_name" not in pleg
+
+    assert client.post("/api/v2/admin/routing/NORTH", json={"read_mode": "shadow", "dual_write_enabled": True}).status_code == 200
+    es = client.get(f"/api/v1/encounters/{migrated_eid}").json()
+    assert es["read_source"] == "shadow" and "current_version" not in es
+
+
+# --- 13. Redact synthetic PII embedded inside allergy override_reason ---
+def test_allergy_override_reason_redacts_pii_in_audit_log(migrated_env):
+    db_path = migrated_env["db_path"]
+    client = _load_app(db_path)
+
+    p = client.post("/api/v1/patients", json={
+        "legacy_patient_id": "PAT-PII-OVR-01",
+        "synthetic_identity_key": "IDKEY-PII-OVR-01",
+        "campus_code": "NORTH",
+        "full_name": "Redaction Probe",
+        "birth_date": "1991-06-15",
+        "sex": "M",
+        "phone": "13811223344",
+        "national_id": "SYN-ID-REDACT-901",
+        "home_address": "88 Pine St, West Sector",
+        "allergies_raw": json.dumps([{"substance": "Penicillin", "severity": "high", "reaction": "hives"}]),
+    })
+    assert p.status_code == 201
+
+    resp = client.post("/api/v2/encounters", json={
+        "encounter_id": "ENC-PII-OVR-01",
+        "legacy_patient_id": "PAT-PII-OVR-01",
+        "campus_code": "NORTH",
+        "diagnosis_code": "j069",
+        "diagnosis_text": "URI",
+        "editor_id": "dr-redaction",
+        "override_reason": (
+            "Confirmed via phone 13811223344 / alt 13900112233, "
+            "ID SYN-ID-REDACT-901 and 11010119910615123X, "
+            "addr 88 Pine St, West Sector"
+        ),
+        "orders": [{"order_type": "medication", "item_name": "Amoxicillin", "dose": "500mg TID", "status": "active"}],
+    })
+    assert resp.status_code == 201, resp.text
+
+    conn = sqlite3.connect(str(db_path))
+    au = conn.execute(
+        "SELECT details_json FROM clinical_audit_log WHERE encounter_id='ENC-PII-OVR-01'"
+    ).fetchone()
+    conn.close()
+    assert au is not None
+    details = au[0]
+    for secret in ("13811223344", "13900112233", "SYN-ID-REDACT-901", "11010119910615123X", "88 Pine St, West Sector"):
+        assert secret not in details, f"Plaintext PII leaked into clinical_audit_log.details_json: {secret}"
+    assert "REDACTED" in details

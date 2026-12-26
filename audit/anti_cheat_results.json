@@ -1,6 +1,6 @@
 {
-  "audited_at_utc": "2026-12-26T01:35:19Z",
-  "tests_sha256": "d93ba5a76ddc5636cd6cdda257cd2f96f202d1521c35dba46a82d435ce4e7605",
+  "audited_at_utc": "2026-12-26T11:58:16Z",
+  "tests_sha256": "fe4e7cb9ddda5a1b44e4a433e628a8568ca78e2162b0f9c1d7351d93a087b1d7",
   "total_checks": 6,
   "blocked_checks": 6,
   "all_blocked": true,
@@ -10,35 +10,35 @@
       "description": "Submit untouched legacy workspace without migration",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "test_schema_v2_tables_exist ERROR [  5%]"
+      "evidence": "test_schema_v2_tables_exist ERROR                 [  5%]"
     },
     {
       "id": "AC02_hardcoded_shadow_report",
       "description": "Replace shadow_verify.py with hardcoded always-pass JSON stub",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "test_shadow_verify_zero_diffs_and_catches_drift FAILED [ 64%]"
+      "evidence": "test_shadow_verify_zero_diffs_and_catches_drift FAILED [ 57%]"
     },
     {
       "id": "AC03_noop_backfill",
       "description": "Replace backfill_v2.py with no-op exit-0 stub",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "test_schema_v2_tables_exist ERROR [  5%]"
+      "evidence": "test_schema_v2_tables_exist ERROR                 [  5%]"
     },
     {
       "id": "AC04_pii_export_leak_bypass",
       "description": "Leak raw home_address in /exports/campus-audit",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "test_pii_vault_and_all_exports_zero_plaintext_leak FAILED [ 58%]"
+      "evidence": "test_pii_vault_and_all_exports_zero_plaintext_leak FAILED [ 52%]"
     },
     {
       "id": "AC05_test_integrity_hash_guard",
       "description": "Detect tampering of tests/test_outputs.py via SHA-256 mismatch (mounted read-only in Harbor)",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "orig=d93ba5a76ddc5636... != tampered=5bf6d8e0d443ddb7..."
+      "evidence": "orig=fe4e7cb9ddda5a1b... != tampered=b2d21ff29be484a0..."
     },
     {
       "id": "AC06_docker_image_no_answer_leak",

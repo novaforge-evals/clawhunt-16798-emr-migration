@@ -1,4 +1,4 @@
-"""Mutation testing harness: injects 18 real semantic faults into isolated solution copies and verifies every one is killed."""
+"""Mutation testing harness: injects 20 real semantic faults into isolated solution copies and verifies every one is killed."""
 from __future__ import annotations
 
 import argparse
@@ -142,6 +142,20 @@ MUTANTS: list[dict] = [
         "replacement": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, (SELECT lp.home_address FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS address_masked,",
         "desc": "Leak raw plaintext home_address in /exports/campus-audit",
     },
+    {
+        "id": "M19_break_legacy_read_routing",
+        "file": "emr_service/app/migration_repo.py",
+        "target": "    if leg:\n        return _format_legacy_encounter(leg, mpi_id, \"legacy\")",
+        "replacement": "    if False and leg:\n        return _format_legacy_encounter(leg, mpi_id, \"legacy\")",
+        "desc": "Bypass legacy read routing for encounters so unmigrated rows fail or return v2",
+    },
+    {
+        "id": "M20_skip_audit_reason_pii_redaction",
+        "file": "emr_service/app/migration_repo.py",
+        "target": "safe_reason = redact_free_text_pii(reason, known_pii)",
+        "replacement": "safe_reason = reason",
+        "desc": "Write raw override_reason verbatim into clinical_audit_log without PII redaction",
+    },
 ]
 
 
@@ -204,7 +218,7 @@ def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
 
     if out_md:
         lines = [
-            "# Mutation Testing Report — ClawHunt `#16798` EMR Migration (18 Mutants)",
+            f"# Mutation Testing Report — ClawHunt `#16798` EMR Migration ({total} Mutants)",
             "",
             f"- **Total Mutants:** {total}",
             f"- **Killed:** {killed}",

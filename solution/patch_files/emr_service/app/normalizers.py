@@ -7,7 +7,7 @@ import json
 import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import Any
+from typing import Any, Iterable
 
 ICD10_ALIASES: dict[str, str] = {
     "DM2": "E11.9",
@@ -22,6 +22,11 @@ ICD10_ALIASES: dict[str, str] = {
 
 VALID_ICD10_PREFIXES = set("ABCDEFGHIJKLMNOPQRSTUVWXY")
 _ICD_RE = re.compile(r"^([A-Y]\d{2})(?:\.?(\d{1,2}))?$")
+_SYN_ID_RE = re.compile(r"\bSYN-ID-[A-Za-z0-9_-]+\b", re.IGNORECASE)
+_CN_ID_RE = re.compile(r"(?<!\d)(?:\d{17}[\dXx]|\d{15})(?!\d)")
+_PHONE_RE = re.compile(
+    r"(?<!\d)(?:\+?\d{1,3}[\s\-]?)?(?:1[3-9]\d{9}|\(\d{3}\)[\s\-]?\d{3}[\s\-]?\d{4}|\d{3}[\s\-]\d{3,4}[\s\-]\d{4}|\d{10,12})(?!\d)"
+)
 
 
 def normalize_icd10(raw: str | None) -> str | None:
@@ -196,6 +201,20 @@ def obfuscate_vault_value(value: str, salt: str) -> str:
     raw = value.encode("utf-8")
     xored = bytes(b ^ key[i % len(key)] for i, b in enumerate(raw))
     return "enc:" + base64.b64encode(xored).decode("ascii")
+
+
+def redact_free_text_pii(text: str, known_values: Iterable[str] = ()) -> str:
+    """Redact known patient PII literals and synthetic phone/ID patterns in free-text audit fields."""
+    if not text:
+        return text
+    redacted = text
+    cleaned_vals = sorted({str(v).strip() for v in known_values if v and str(v).strip()}, key=len, reverse=True)
+    for val in cleaned_vals:
+        redacted = redacted.replace(val, "[REDACTED_PII]")
+    redacted = _SYN_ID_RE.sub("[REDACTED_ID]", redacted)
+    redacted = _CN_ID_RE.sub("[REDACTED_ID]", redacted)
+    redacted = _PHONE_RE.sub("[REDACTED_PHONE]", redacted)
+    return redacted
 
 
 def now_utc_iso() -> str:
