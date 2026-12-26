@@ -28,7 +28,8 @@ done
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 START_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-TMP_OUT="$(mktemp)"
+TMP_OUT="$(mktemp)" || exit 2
+trap 'rm -f "$TMP_OUT"' EXIT
 
 EMR_TARGET_WORKSPACE="$TARGET_WS" "$PYTHON_BIN" -m pytest "$SCRIPT_DIR/test_outputs.py" -v --tb=short -o cache_dir=/tmp/pytest_cache >"$TMP_OUT" 2>&1
 RC=$?
@@ -37,12 +38,15 @@ END_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 cat "$TMP_OUT"
 
 # Write Harbor reward file (1.0 for full pass, 0.0 otherwise)
-if mkdir -p "$(dirname "$REWARD_PATH")" 2>/dev/null; then
-  if [[ $RC -eq 0 ]]; then
-    echo "1.0" > "$REWARD_PATH"
-  else
-    echo "0.0" > "$REWARD_PATH"
-  fi
+reward=0.0
+if [[ $RC -eq 0 ]]; then reward=1.0; fi
+if ! mkdir -p "$(dirname "$REWARD_PATH")" ||
+   ! printf '%s\n' "$reward" > "$REWARD_PATH" ||
+   [[ ! -f "$REWARD_PATH" ]] ||
+   ! "$PYTHON_BIN" -c 'from pathlib import Path; import sys
+sys.exit(Path(sys.argv[1]).read_bytes() != (sys.argv[2] + "\n").encode())' "$REWARD_PATH" "$reward"; then
+  echo "Failed to write or validate verifier reward" >&2
+  exit 2
 fi
 
 if [[ -n "$REPORT_PATH" ]]; then
@@ -82,5 +86,4 @@ report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", 
 PY
 fi
 
-rm -f "$TMP_OUT"
-exit $RC
+exit "$RC"

@@ -1,13 +1,13 @@
 {
-  "started_at_utc": "2026-12-26T11:58:07Z",
-  "finished_at_utc": "2026-12-26T11:58:09Z",
+  "started_at_utc": "2026-12-26T13:17:33Z",
+  "finished_at_utc": "2026-12-26T13:17:35Z",
   "exit_code": 1,
   "reward": 0.0,
   "passed_tests": 0,
-  "failed_tests": 3,
-  "error_tests": 16,
+  "failed_tests": 15,
+  "error_tests": 15,
   "status": "FAILED",
   "summary_line": [
-    "=================== 3 failed, 1 warning, 16 errors in 0.48s ===================="
+    "=================== 15 failed, 1 warning, 15 errors in 0.72s ==================="
   ]
 }

@@ -8,172 +8,185 @@ cachedir: /tmp/pytest_cache
 rootdir: /tests
 plugins: asyncio-1.5.0, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collecting ... collected 17 items
+collecting ... collected 30 items
 
-../../tests/test_outputs.py::test_schema_v2_tables_exist ERROR           [  5%]
-../../tests/test_outputs.py::test_mpi_deduplication_and_crosswalk ERROR  [ 11%]
-../../tests/test_outputs.py::test_mpi_near_match_collisions_not_merged ERROR [ 17%]
-../../tests/test_outputs.py::test_resumable_checkpoint_actually_paused_and_resumed ERROR [ 23%]
-../../tests/test_outputs.py::test_backfill_idempotent_zero_duplicates ERROR [ 29%]
-../../tests/test_outputs.py::test_encounter_and_attachment_three_way_conservation ERROR [ 35%]
-../../tests/test_outputs.py::test_billing_claims_exact_integer_cent_conservation ERROR [ 41%]
-../../tests/test_outputs.py::test_icd10_and_utc_normalization ERROR      [ 47%]
-../../tests/test_outputs.py::test_allergies_and_orders_structured_extraction ERROR [ 52%]
-../../tests/test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak ERROR [ 58%]
-../../tests/test_outputs.py::test_shadow_verify_zero_diffs_and_catches_drift ERROR [ 64%]
-../../tests/test_outputs.py::test_v1_crosswalk_and_v2_endpoints ERROR    [ 70%]
-../../tests/test_outputs.py::test_cross_campus_allergy_safety_blocks_409_and_audits_override ERROR [ 76%]
-../../tests/test_outputs.py::test_immutable_version_chain_and_idempotency ERROR [ 82%]
-../../tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback ERROR [ 88%]
-../../tests/test_outputs.py::test_online_concurrent_traffic_during_backfill FAILED [ 94%]
-../../tests/test_outputs.py::test_dynamic_randomized_seed_full_pipeline FAILED [100%]
+../../tests/test_outputs.py::test_schema_v2_tables_exist ERROR           [  3%]
+../../tests/test_outputs.py::test_mpi_deduplication_and_crosswalk ERROR  [  6%]
+../../tests/test_outputs.py::test_mpi_near_match_collisions_not_merged ERROR [ 10%]
+../../tests/test_outputs.py::test_resumable_checkpoint_actually_paused_and_resumed ERROR [ 13%]
+../../tests/test_outputs.py::test_backfill_idempotent_zero_duplicates ERROR [ 16%]
+../../tests/test_outputs.py::test_encounter_and_attachment_three_way_conservation ERROR [ 20%]
+../../tests/test_outputs.py::test_billing_claims_exact_integer_cent_conservation ERROR [ 23%]
+../../tests/test_outputs.py::test_icd10_and_utc_normalization ERROR      [ 26%]
+../../tests/test_outputs.py::test_allergies_and_orders_structured_extraction ERROR [ 30%]
+../../tests/test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak ERROR [ 33%]
+../../tests/test_outputs.py::test_shadow_verify_zero_diffs_and_catches_drift ERROR [ 36%]
+../../tests/test_outputs.py::test_v1_crosswalk_and_v2_endpoints ERROR    [ 40%]
+../../tests/test_outputs.py::test_cross_campus_allergy_safety_blocks_409_and_audits_override ERROR [ 43%]
+../../tests/test_outputs.py::test_immutable_version_chain_and_idempotency ERROR [ 46%]
+../../tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback ERROR [ 50%]
+../../tests/test_outputs.py::test_online_concurrent_traffic_during_backfill FAILED [ 53%]
+../../tests/test_outputs.py::test_dynamic_randomized_seed_full_pipeline FAILED [ 56%]
+../../tests/test_outputs.py::test_v1_unmigrated_legacy_reads_and_campus_routing_switch FAILED [ 60%]
+../../tests/test_outputs.py::test_legacy_reads_without_v2_tables FAILED  [ 63%]
+../../tests/test_outputs.py::test_shadow_real_sources_and_campus_isolation FAILED [ 66%]
+../../tests/test_outputs.py::test_shadow_missing_legacy_quarantine_and_invalid_amount FAILED [ 70%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[crosswalk] FAILED [ 73%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[version] FAILED [ 76%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[mpi_pii] FAILED [ 80%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[audit_pii] FAILED [ 83%]
+../../tests/test_outputs.py::test_cross_campus_profile_and_history_before_backfill FAILED [ 86%]
+../../tests/test_outputs.py::test_allergy_override_reason_redacts_pii_in_audit_log FAILED [ 90%]
+../../tests/test_outputs.py::test_invalid_amounts_quarantined_not_rounded_or_crashed FAILED [ 93%]
+../../tests/test_outputs.py::test_shadow_deleted_latest_version_and_clean_recheck FAILED [ 96%]
+../../tests/test_outputs.py::test_short_profile_literals_preserve_doses_and_timestamps FAILED [100%]
 
 ==================================== ERRORS ====================================
 ________________ ERROR at setup of test_schema_v2_tables_exist _________________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ____________ ERROR at setup of test_mpi_deduplication_and_crosswalk ____________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 _________ ERROR at setup of test_mpi_near_match_collisions_not_merged __________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ___ ERROR at setup of test_resumable_checkpoint_actually_paused_and_resumed ____
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 __________ ERROR at setup of test_backfill_idempotent_zero_duplicates __________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ____ ERROR at setup of test_encounter_and_attachment_three_way_conservation ____
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ____ ERROR at setup of test_billing_claims_exact_integer_cent_conservation _____
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ______________ ERROR at setup of test_icd10_and_utc_normalization ______________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ______ ERROR at setup of test_allergies_and_orders_structured_extraction _______
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 _____ ERROR at setup of test_pii_vault_and_all_exports_zero_plaintext_leak _____
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ______ ERROR at setup of test_shadow_verify_zero_diffs_and_catches_drift _______
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 _____________ ERROR at setup of test_v1_crosswalk_and_v2_endpoints _____________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 _ ERROR at setup of test_cross_campus_allergy_safety_blocks_409_and_audits_override _
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 ________ ERROR at setup of test_immutable_version_chain_and_idempotency ________
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 _____ ERROR at setup of test_campus_routing_cutover_and_lossless_rollback ______
-/tests/test_outputs.py:137: in migrated_env
+/tests/test_outputs.py:139: in migrated_env
     rp = _run_backfill(db_path, batch_size=50, max_batches=None, resume=False, stage="patients")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
@@ -181,20 +194,159 @@ E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 =================================== FAILURES ===================================
 ________________ test_online_concurrent_traffic_during_backfill ________________
-/tests/test_outputs.py:576: in test_online_concurrent_traffic_during_backfill
+/tests/test_outputs.py:587: in test_online_concurrent_traffic_during_backfill
     init_res = _run_backfill(db_path, batch_size=20, max_batches=1, resume=False)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
 E    +  where False = exists()
 E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
 __________________ test_dynamic_randomized_seed_full_pipeline __________________
-/tests/test_outputs.py:637: in test_dynamic_randomized_seed_full_pipeline
+/tests/test_outputs.py:648: in test_dynamic_randomized_seed_full_pipeline
     res = _run_backfill(db_path, batch_size=15, resume=False, stage="all")
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-/tests/test_outputs.py:97: in _run_backfill
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+__________ test_v1_unmigrated_legacy_reads_and_campus_routing_switch ___________
+/tests/test_outputs.py:721: in test_v1_unmigrated_legacy_reads_and_campus_routing_switch
+    _route(client, "NORTH", mode)
+/tests/test_outputs.py:676: in _route
+    assert result.status_code == 200, result.text
+E   AssertionError: {"detail":"Not Found"}
+E   assert 404 == 200
+E    +  where 404 = <Response [404 Not Found]>.status_code
+_____________________ test_legacy_reads_without_v2_tables ______________________
+/tests/test_outputs.py:740: in test_legacy_reads_without_v2_tables
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+________________ test_shadow_real_sources_and_campus_isolation _________________
+/tests/test_outputs.py:757: in test_shadow_real_sources_and_campus_isolation
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+___________ test_shadow_missing_legacy_quarantine_and_invalid_amount ___________
+/tests/test_outputs.py:806: in test_shadow_missing_legacy_quarantine_and_invalid_amount
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+_ test_offline_shadow_preserves_online_and_detects_isolated_faults[crosswalk] __
+/tests/test_outputs.py:832: in test_offline_shadow_preserves_online_and_detects_isolated_faults
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+__ test_offline_shadow_preserves_online_and_detects_isolated_faults[version] ___
+/tests/test_outputs.py:832: in test_offline_shadow_preserves_online_and_detects_isolated_faults
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+__ test_offline_shadow_preserves_online_and_detects_isolated_faults[mpi_pii] ___
+/tests/test_outputs.py:832: in test_offline_shadow_preserves_online_and_detects_isolated_faults
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+_ test_offline_shadow_preserves_online_and_detects_isolated_faults[audit_pii] __
+/tests/test_outputs.py:832: in test_offline_shadow_preserves_online_and_detects_isolated_faults
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+____________ test_cross_campus_profile_and_history_before_backfill _____________
+/tests/test_outputs.py:888: in test_cross_campus_profile_and_history_before_backfill
+    assert resp.status_code == 409
+E   assert 201 == 409
+E    +  where 201 = <Response [201 Created]>.status_code
+____________ test_allergy_override_reason_redacts_pii_in_audit_log _____________
+/tests/test_outputs.py:921: in test_allergy_override_reason_redacts_pii_in_audit_log
+    assert resp.status_code == 201, resp.text
+E   AssertionError: {"detail":"Not Found"}
+E   assert 404 == 201
+E    +  where 404 = <Response [404 Not Found]>.status_code
+___________ test_invalid_amounts_quarantined_not_rounded_or_crashed ____________
+/tests/test_outputs.py:942: in test_invalid_amounts_quarantined_not_rounded_or_crashed
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+_____________ test_shadow_deleted_latest_version_and_clean_recheck _____________
+/tests/test_outputs.py:949: in test_shadow_deleted_latest_version_and_clean_recheck
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
+    assert script.exists(), f"Missing backfill script at {script}"
+E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/app/workspace/scripts/backfill_v2.py').exists
+__________ test_short_profile_literals_preserve_doses_and_timestamps ___________
+/tests/test_outputs.py:979: in test_short_profile_literals_preserve_doses_and_timestamps
+    _backfill_all(routing_db)
+/tests/test_outputs.py:708: in _backfill_all
+    result = _run_backfill(db)
+             ^^^^^^^^^^^^^^^^^
+/tests/test_outputs.py:99: in _run_backfill
     assert script.exists(), f"Missing backfill script at {script}"
 E   AssertionError: Missing backfill script at /app/workspace/scripts/backfill_v2.py
 E   assert False
@@ -209,6 +361,19 @@ test_outputs.py::test_online_concurrent_traffic_during_backfill
 =========================== short test summary info ============================
 FAILED ../../tests/test_outputs.py::test_online_concurrent_traffic_during_backfill
 FAILED ../../tests/test_outputs.py::test_dynamic_randomized_seed_full_pipeline
+FAILED ../../tests/test_outputs.py::test_v1_unmigrated_legacy_reads_and_campus_routing_switch
+FAILED ../../tests/test_outputs.py::test_legacy_reads_without_v2_tables - Ass...
+FAILED ../../tests/test_outputs.py::test_shadow_real_sources_and_campus_isolation
+FAILED ../../tests/test_outputs.py::test_shadow_missing_legacy_quarantine_and_invalid_amount
+FAILED ../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[crosswalk]
+FAILED ../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[version]
+FAILED ../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[mpi_pii]
+FAILED ../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[audit_pii]
+FAILED ../../tests/test_outputs.py::test_cross_campus_profile_and_history_before_backfill
+FAILED ../../tests/test_outputs.py::test_allergy_override_reason_redacts_pii_in_audit_log
+FAILED ../../tests/test_outputs.py::test_invalid_amounts_quarantined_not_rounded_or_crashed
+FAILED ../../tests/test_outputs.py::test_shadow_deleted_latest_version_and_clean_recheck
+FAILED ../../tests/test_outputs.py::test_short_profile_literals_preserve_doses_and_timestamps
 ERROR ../../tests/test_outputs.py::test_schema_v2_tables_exist - AssertionErr...
 ERROR ../../tests/test_outputs.py::test_mpi_deduplication_and_crosswalk - Ass...
 ERROR ../../tests/test_outputs.py::test_mpi_near_match_collisions_not_merged
@@ -224,4 +389,4 @@ ERROR ../../tests/test_outputs.py::test_v1_crosswalk_and_v2_endpoints - Asser...
 ERROR ../../tests/test_outputs.py::test_cross_campus_allergy_safety_blocks_409_and_audits_override
 ERROR ../../tests/test_outputs.py::test_immutable_version_chain_and_idempotency
 ERROR ../../tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback
-=================== 2 failed, 1 warning, 15 errors in 0.33s ====================
+=================== 15 failed, 1 warning, 15 errors in 0.72s ===================

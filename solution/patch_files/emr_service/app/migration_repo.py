@@ -237,8 +237,9 @@ def _check_safety_and_audit(
     new_allergies: list[dict[str, str]],
     override_reason: str | None,
     recorded_utc: str,
+    legacy_patient_id: str | None = None,
 ) -> None:
-    if not orders:
+    if not any(order["order_type"] == "medication" for order in orders):
         return
     existing_al = [
         dict(r)
@@ -248,28 +249,48 @@ def _check_safety_and_audit(
         ).fetchall()
     ]
     combined = existing_al + list(new_allergies)
-    conflicts = find_allergy_conflicts(orders, combined)
+    # A crosswalk is incomplete during backfill. Anchor to the actual write's
+    # legacy patient, including siblings whose MPI has not yet been materialized.
+    profiles = conn.execute(
+        """
+        SELECT legacy_patient_id, allergies_raw, phone, national_id, home_address
+        FROM legacy_patients WHERE synthetic_identity_key IN (
+            SELECT synthetic_identity_key FROM legacy_patients WHERE legacy_patient_id = ?
+            UNION
+            SELECT p.synthetic_identity_key FROM legacy_patients p
+            JOIN mpi_crosswalk c USING (legacy_patient_id)
+            WHERE ? IS NULL AND c.mpi_id = ?
+        )
+        """,
+        (legacy_patient_id, legacy_patient_id, mpi_id),
+    ).fetchall()
+    for profile in profiles:
+        combined.extend(parse_allergies(profile["allergies_raw"])[0])
+        history = conn.execute(
+            "SELECT allergies_json FROM legacy_encounters WHERE legacy_patient_id = ?",
+            (profile["legacy_patient_id"],),
+        )
+        for row in history:
+            combined.extend(parse_allergies(row["allergies_json"])[0])
+    distinct = {a["substance"].casefold(): a for a in combined}
+    conflicts = find_allergy_conflicts(orders, list(distinct.values()))
     if not conflicts:
         return
     reason = (override_reason or "").strip()
     if not reason:
         raise AllergyConflictError(conflicts)
-    known_rows = conn.execute(
-        """
-        SELECT lp.phone, lp.national_id, lp.home_address
-        FROM legacy_patients lp
-        JOIN mpi_crosswalk cw ON cw.legacy_patient_id = lp.legacy_patient_id
-        WHERE cw.mpi_id = ?
-        """,
-        (mpi_id,),
-    ).fetchall()
-    known_pii: list[str] = []
-    for kr in known_rows:
-        for col in ("phone", "national_id", "home_address"):
-            val = kr[col]
-            if val:
-                known_pii.append(val)
-    safe_reason = redact_free_text_pii(reason, known_pii)
+    known_pii = [p[k] for p in profiles for k in ("phone", "national_id", "home_address") if p[k]]
+
+    def scrub(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: scrub(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [scrub(item) for item in value]
+        if isinstance(value, str):
+            return redact_free_text_pii(value, known_pii)
+        return value
+
+    details = scrub({"override_reason": reason, "conflicts": conflicts})
     conn.execute(
         """
         INSERT INTO clinical_audit_log
@@ -277,10 +298,10 @@ def _check_safety_and_audit(
         VALUES (?, ?, ?, 'ALLERGY_OVERRIDE', ?, ?)
         """,
         (
-            actor_id,
+            scrub(actor_id),
             mpi_id,
             encounter_id,
-            json.dumps({"override_reason": safe_reason, "conflicts": conflicts}, ensure_ascii=False),
+            json.dumps(details, ensure_ascii=False),
             recorded_utc,
         ),
     )
@@ -316,7 +337,7 @@ def create_encounter_dual_write(conn: sqlite3.Connection, payload: dict[str, Any
             # Cross-campus allergy–medication safety check (raises 409 if no override_reason)
             _check_safety_and_audit(
                 conn, mpi_id, eid, payload.get("editor_id", "system"),
-                orders, allergies, payload.get("override_reason"), admitted_utc,
+                orders, allergies, payload.get("override_reason"), admitted_utc, lpid,
             )
 
             # Mirror to legacy tables for lossless rollback
@@ -448,6 +469,7 @@ def update_encounter_dual_write(
             _check_safety_and_audit(
                 conn, v2["mpi_id"], encounter_id, payload.get("editor_id", "clinician"),
                 od_list, al_list, payload.get("override_reason"), updated_utc,
+                leg["legacy_patient_id"] if leg else None,
             )
 
             new_ver = int(v2["current_version"]) + 1
@@ -704,25 +726,6 @@ def get_campus_read_mode(conn: sqlite3.Connection, campus_code: str | None) -> s
     return "legacy"
 
 
-def _record_shadow_diff(
-    conn: sqlite3.Connection,
-    entity_type: str,
-    entity_id: str,
-    field_name: str,
-    legacy_value: str | None,
-    v2_value: str | None,
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO shadow_read_diffs
-        (entity_type, entity_id, field_name, legacy_value, v2_value, detected_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (entity_type, entity_id, field_name, legacy_value, v2_value, now_utc_iso()),
-    )
-    conn.commit()
-
-
 def _format_legacy_patient(
     leg: dict[str, Any],
     mpi_id: str,
@@ -747,135 +750,156 @@ def _format_legacy_patient(
 
 
 def _format_legacy_encounter(
-    leg: dict[str, Any],
-    mpi_id: str | None,
-    read_source: str,
+    conn: sqlite3.Connection, leg: dict[str, Any], mpi_id: str | None, read_source: str,
 ) -> dict[str, Any]:
-    allergies, _ = parse_allergies(leg.get("allergies_json"))
-    orders, _ = parse_orders(leg.get("orders_json"))
     return {
-        "encounter_id": leg["encounter_id"],
-        "legacy_patient_id": leg["legacy_patient_id"],
+        **leg,
         "mpi_id": mpi_id,
-        "campus_code": leg["campus_code"],
-        "status": leg["status"],
-        "diagnosis_code": leg["diagnosis_code"],
-        "diagnosis_text": leg["diagnosis_text"],
-        "clinical_notes": leg["clinical_notes"],
-        "admitted_at": leg["admitted_at"],
-        "updated_at": leg["updated_at"],
-        "allergies": allergies,
-        "orders": orders,
+        "attachments": legacy_repo.list_attachments_for_encounter(conn, leg["encounter_id"]),
+        "allergies": parse_allergies(leg["allergies_json"])[0],
+        "orders": parse_orders(leg["orders_json"])[0],
         "read_source": read_source,
     }
 
 
-def read_patient_routed(
-    conn: sqlite3.Connection,
-    legacy_patient_id: str,
-    salt: str | None = None,
-) -> dict[str, Any] | None:
-    s = salt or get_pii_salt()
-    leg = legacy_repo.get_patient(conn, legacy_patient_id)
-    v2 = resolve_patient_v2(conn, legacy_patient_id) if _has_table(conn, "mpi_patients") else None
-    if not leg and not v2:
-        return None
-    campus = leg["campus_code"] if leg else (
-        v2["linked_legacy_ids"][0]["campus_code"] if v2 and v2.get("linked_legacy_ids") else None
-    )
-    mode = get_campus_read_mode(conn, campus)
-    computed_mpi = _mpi_id_from_hash(salted_hash(leg["synthetic_identity_key"], s)) if leg else v2["mpi_id"]
-
-    if mode == "v2":
-        if v2:
-            return {"legacy_patient_id": legacy_patient_id, **v2, "read_source": "v2"}
-        return _format_legacy_patient(leg, computed_mpi, "legacy_fallback")
-
-    if mode == "shadow":
-        if leg and v2 and v2["mpi_id"] != computed_mpi:
-            _record_shadow_diff(conn, "patient", legacy_patient_id, "mpi_id", computed_mpi, v2["mpi_id"])
-        if leg:
-            return _format_legacy_patient(leg, v2["mpi_id"] if v2 else computed_mpi, "shadow")
-        return {"legacy_patient_id": legacy_patient_id, **v2, "read_source": "v2_fallback"}
-
-    if leg:
-        return _format_legacy_patient(leg, v2["mpi_id"] if v2 else computed_mpi, "legacy")
-    return {"legacy_patient_id": legacy_patient_id, **v2, "read_source": "v2_fallback"}
+# The v2 lookup table is needed for campus discovery only for v2-only rows.
+_SOURCES = {
+    "patient": ("legacy_patients", "mpi_crosswalk", "legacy_patient_id"),
+    "encounter": ("legacy_encounters", "encounters_v2", "encounter_id"),
+    "billing_claim": ("legacy_billing_claims", "billing_claims_v2", "claim_id"),
+}
 
 
-def read_encounter_routed(
-    conn: sqlite3.Connection,
-    encounter_id: str,
-    salt: str | None = None,
-) -> dict[str, Any] | None:
-    s = salt or get_pii_salt()
-    leg = legacy_repo.get_encounter(conn, encounter_id)
-    v2 = get_encounter_v2(conn, encounter_id) if _has_table(conn, "encounters_v2") else None
-    if not leg and not v2:
-        return None
-    campus = leg["campus_code"] if leg else v2["campus_code"]
-    mode = get_campus_read_mode(conn, campus)
-    mpi_id: str | None = v2["mpi_id"] if v2 else None
-    if not mpi_id and leg:
-        cw = conn.execute("SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id = ?", (leg["legacy_patient_id"],)).fetchone() if _has_table(conn, "mpi_crosswalk") else None
-        if cw:
-            mpi_id = cw["mpi_id"]
+def legacy_mpi(conn: sqlite3.Connection, leg: dict, salt: str) -> str | None:
+    patient = leg if "synthetic_identity_key" in leg else legacy_repo.get_patient(conn, leg["legacy_patient_id"])
+    return _mpi_id_from_hash(salted_hash(patient["synthetic_identity_key"], salt)) if patient else None
+
+
+def parity_diffs(conn, entity, leg, v2, mpi_id, salt):
+    """Compare present rows using the same canonical fields online and offline."""
+    expected = {"mpi_id": mpi_id}
+    actual = dict(v2)
+    if entity == "patient":
+        expected.update(
+            identity_hash=salted_hash(leg["synthetic_identity_key"], salt),
+            canonical_name=leg["full_name"], birth_date=leg["birth_date"], sex=leg["sex"],
+        )
+        expected["linked"] = sorted(tuple(r) for r in conn.execute(
+            "SELECT legacy_patient_id, campus_code FROM legacy_patients WHERE synthetic_identity_key=?",
+            (leg["synthetic_identity_key"],),
+        ))
+        actual["linked"] = sorted((r["legacy_patient_id"], r["campus_code"]) for r in v2["linked_legacy_ids"])
+    else:
+        expected.update(campus_code=leg["campus_code"], status=leg["status"],
+                        icd10_code=normalize_icd10(leg["diagnosis_code"]))
+        if entity == "encounter":
+            admitted = normalize_utc_timestamp(leg["admitted_at"])
+            latest = v2["latest_version"]
+            expected.update(admitted_at_utc=admitted,
+                            updated_at_utc=normalize_utc_timestamp(leg["updated_at"]) or admitted,
+                            current_version=latest["version_no"] if latest else None)
+            actual["icd10_code"] = latest["icd10_code"] if latest else None
+            if not latest or latest["version_no"] != v2["current_version"]:
+                current = conn.execute(
+                    "SELECT 1 FROM encounter_versions WHERE encounter_id=? AND version_no=?",
+                    (leg["encounter_id"], v2["current_version"]),
+                ).fetchone()
+                if not current:
+                    yield "missing_version", "present", "missing"
         else:
-            lp = legacy_repo.get_patient(conn, leg["legacy_patient_id"])
-            if lp:
-                mpi_id = _mpi_id_from_hash(salted_hash(lp["synthetic_identity_key"], s))
+            expected.update(amount_cents=parse_amount_cents(leg["amount_raw"]),
+                            encounter_id=leg["encounter_id"], currency=leg["currency"],
+                            billed_at_utc=normalize_utc_timestamp(leg["billed_at"]))
+            linked = conn.execute("SELECT mpi_id FROM encounters_v2 WHERE encounter_id=?",
+                                  (v2["encounter_id"],)).fetchone()
+            expected["linked"] = (leg["encounter_id"], mpi_id)
+            actual["linked"] = (v2["encounter_id"], linked["mpi_id"] if linked else None)
 
-    if mode == "v2":
-        if v2:
-            return {**v2, "read_source": "v2"}
-        return _format_legacy_encounter(leg, mpi_id, "legacy_fallback")
+    for field, value in expected.items():
+        if value != actual[field]:
+            # Do not copy free text or demographics into the diagnostic log.
+            if field in {"canonical_name", "birth_date", "sex", "identity_hash", "linked"}:
+                yield field, "expected", "different"
+            else:
+                yield field, str(value), str(actual[field])
 
-    if mode == "shadow":
-        if leg and v2:
-            exp_icd = normalize_icd10(leg["diagnosis_code"])
-            if exp_icd and v2.get("diagnosis_code") and exp_icd != v2["diagnosis_code"]:
-                _record_shadow_diff(conn, "encounter", encounter_id, "icd10_code", exp_icd, v2["diagnosis_code"])
-            exp_utc = normalize_utc_timestamp(leg["admitted_at"])
-            if exp_utc and v2.get("admitted_at_utc") and exp_utc != v2["admitted_at_utc"]:
-                _record_shadow_diff(conn, "encounter", encounter_id, "admitted_at_utc", exp_utc, v2["admitted_at_utc"])
-        if leg:
-            return _format_legacy_encounter(leg, mpi_id, "shadow")
-        return {**v2, "read_source": "v2_fallback"}
 
+def _record_online_diffs(conn, entity, key, leg, v2, mpi_id, salt):
+    if not leg:
+        changes = [("missing_legacy", "missing", "present")]
+    elif not v2:
+        quarantined = conn.execute(
+            "SELECT 1 FROM migration_quarantine WHERE source_table=? AND source_id=?",
+            (_SOURCES[entity][0], key),
+        ).fetchone()
+        state = "quarantined" if quarantined else "missing_v2"
+        changes = [(state, "present", state)]
+    else:
+        changes = list(parity_diffs(conn, entity, leg, v2, mpi_id, salt))
+    if changes:
+        now = now_utc_iso()
+        conn.executemany(
+            """INSERT INTO shadow_read_diffs
+               (entity_type, entity_id, field_name, legacy_value, v2_value, detected_at_utc)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            [(f"online:{entity}", key, field, old, new, now) for field, old, new in changes],
+        )
+        conn.commit()
+
+
+def _read_routed(conn, entity, key, leg, salt):
+    _, table, pk = _SOURCES[entity]
     if leg:
-        return _format_legacy_encounter(leg, mpi_id, "legacy")
-    return {**v2, "read_source": "v2_fallback"}
-
-
-def read_billing_claim_routed(
-    conn: sqlite3.Connection,
-    claim_id: str,
-) -> dict[str, Any] | None:
-    leg = billing_repo.get_claim_legacy(conn, claim_id)
-    v2_row = conn.execute("SELECT * FROM billing_claims_v2 WHERE claim_id = ?", (claim_id,)).fetchone() if _has_table(conn, "billing_claims_v2") else None
-    v2 = dict(v2_row) if v2_row else None
-    if not leg and not v2:
-        return None
-    campus = leg["campus_code"] if leg else v2["campus_code"]
+        campus = leg["campus_code"]
+    else:
+        if not _has_table(conn, table):
+            return None
+        row = conn.execute(f"SELECT campus_code FROM {table} WHERE {pk}=?", (key,)).fetchone()
+        if not row:
+            return None
+        campus = row["campus_code"]
     mode = get_campus_read_mode(conn, campus)
 
-    if mode == "v2":
-        if v2:
-            return {**v2, "read_source": "v2"}
-        return {**leg, "read_source": "legacy_fallback"}
+    v2 = None
+    if mode != "legacy" or not leg:
+        if entity == "patient":
+            link = conn.execute("SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id=?", (key,)).fetchone()
+            v2 = resolve_patient_v2(conn, link["mpi_id"]) if link else None
+            if v2:
+                v2["legacy_patient_id"] = key
+        elif entity == "encounter":
+            v2 = get_encounter_v2(conn, key)
+        else:
+            row = conn.execute("SELECT * FROM billing_claims_v2 WHERE claim_id=?", (key,)).fetchone()
+            v2 = dict(row) if row else None
+    if mode == "v2" and v2:
+        return {**v2, "read_source": "v2"}
+    if not leg and not v2:
+        return None
 
+    mpi_id = legacy_mpi(conn, leg, salt) if leg else None
     if mode == "shadow":
-        if leg and v2:
-            exp_cents = parse_amount_cents(leg.get("amount_raw"))
-            if exp_cents is not None and exp_cents != v2.get("amount_cents"):
-                _record_shadow_diff(conn, "billing_claim", claim_id, "amount_cents", str(exp_cents), str(v2.get("amount_cents")))
-            exp_icd = normalize_icd10(leg.get("diagnosis_code"))
-            if exp_icd and v2.get("icd10_code") and exp_icd != v2["icd10_code"]:
-                _record_shadow_diff(conn, "billing_claim", claim_id, "icd10_code", exp_icd, v2["icd10_code"])
-        if leg:
-            return {**leg, "read_source": "shadow"}
+        _record_online_diffs(conn, entity, key, leg, v2, mpi_id, salt)
+    if not leg:
         return {**v2, "read_source": "v2_fallback"}
+    source = "legacy_fallback" if mode == "v2" else mode
+    if entity == "patient":
+        return _format_legacy_patient(leg, mpi_id, source)
+    if entity == "encounter":
+        return _format_legacy_encounter(conn, leg, mpi_id, source)
+    return {**leg, "mpi_id": mpi_id, "read_source": source}
 
-    if leg:
-        return {**leg, "read_source": "legacy"}
-    return {**v2, "read_source": "v2_fallback"}
+
+def read_patient_routed(conn: sqlite3.Connection, legacy_patient_id: str, salt: str | None = None) -> dict | None:
+    return _read_routed(conn, "patient", legacy_patient_id, legacy_repo.get_patient(conn, legacy_patient_id),
+                        salt or get_pii_salt())
+
+
+def read_encounter_routed(conn: sqlite3.Connection, encounter_id: str, salt: str | None = None) -> dict | None:
+    return _read_routed(conn, "encounter", encounter_id, legacy_repo.get_encounter(conn, encounter_id),
+                        salt or get_pii_salt())
+
+
+def read_billing_claim_routed(conn: sqlite3.Connection, claim_id: str, salt: str | None = None) -> dict | None:
+    return _read_routed(conn, "billing_claim", claim_id, billing_repo.get_claim_legacy(conn, claim_id),
+                        salt or get_pii_salt())

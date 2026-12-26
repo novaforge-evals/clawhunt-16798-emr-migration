@@ -1,19 +1,28 @@
 # Model Blind-Trial & Verification Log — ClawHunt `#16798`
 
-All grading runs below were executed inside the real Harbor agent Docker container (`clawhunt-p16798-env:latest`, `python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f`, built from `environment/` only with **zero** `solution/` or `tests/` inside the image). The verifier suite was mounted read-only at `/tests:ro` and wrote numeric scores to `/logs/verifier/reward.txt`.
+The six historical 17-case grading runs in Section 1 were executed inside the real Harbor agent Docker container (`clawhunt-p16798-env:latest`, `python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f`, built from `environment/` only with **zero** `solution/` or `tests/` inside the image). The verifier suite was mounted read-only at `/tests:ro` and wrote numeric scores to `/logs/verifier/reward.txt`.
 
 > **Telemetry Honesty Note:** Agent billing token totals are **not** exposed directly by the subagent runtime, so all runs record `observed_billing_tokens: null` rather than fabricated estimates. Exact UTC timestamps, wall-clock durations, and objective Docker verifier outcomes are reported below.
 
-## 1. End-to-End Evaluation Matrix (6 Runs)
+## Current Docker & Harbor `0.31.0` verification — 30 cases, 24 mutants
+
+The current reports were executed inside the rebuilt `clawhunt-p16798-env:latest` Docker image and via native Harbor `0.31.0` CLI:
+- Docker empty baseline returned `reward = 0.0` (`15 failed, 15 pytest errors in 0.72s`, `artifacts/baseline_report.json`, `artifacts/docker_empty_run.log`).
+- Docker reference solution returned `reward = 1.0` (`30 passed, 0 failed, 0 pytest errors in 3.80s`, `artifacts/solution_report.json`, `artifacts/docker_oracle_run.log`).
+- Native Harbor `0.31.0` CLI (`artifacts/harbor_031_validation.json`): `nop` completed with **0 errored Harbor trials** (`reward = 0.0`, `15 failed, 15 pytest errors in 0.53s`), and `oracle` completed with **0 errored Harbor trials** (`reward = 1.0`, `30 passed in 4.00s`).
+- Semantic mutation testing (`tests/mutation/mutation_report.json`): `24/24` killed by real behavioral assertions.
+- Anti-cheat checks (`audit/anti_cheat_audit.md`): `6/6` confirmed — AC01–04 rejected, AC05 verified SHA-256 hash difference only (no mount/grading-time enforcement claimed), and AC06 confirmed the agent Docker image contains no `/app/solution` or `/app/tests`.
+
+## 1. Historical Docker matrix (6 runs, Round 1 and Round 2 test suite: 17 cases)
 
 | Run | Mode / Agent | Sandbox Isolation | Reward | Passed / Failed / Errors | Verifier Duration | Artifact |
 |---|---|---|---:|---|---:|---|
-| 1. Empty Baseline | Untouched legacy `workspace/` | Harbor container | `0.0` | `0 / 2 / 15` | `0.33s` | `artifacts/baseline_report.json` |
+| 1. Empty Baseline | Untouched legacy `workspace/` | Harbor container | `0.0` | `0 / 2 / 15` | `0.33s` | `artifacts/docker_empty_run.log` |
 | 2. Blind Trial R1 — Flash | `flash` (pre-contract tightening) | Fresh copy, no `solution/` or `tests/` | `0.0` | `1 / 1 / 15` | `0.79s` | `artifacts/blind_trial_flash_report.json` |
 | 3. Blind Trial R1 — Pro | `pro` (pre-contract tightening) | Fresh copy, no `solution/` or `tests/` | `0.0` | `1 / 1 / 15` | `0.87s` | `artifacts/blind_trial_pro_report.json` |
 | 4. Blind Trial R2 — Flash | `flash` (post-contract tightening) | Fresh copy, no `solution/` or `tests/` | **`1.0`** | **`17 / 0 / 0`** | `1.45s` | `artifacts/blind_trial_r2_flash_report.json` |
 | 5. Blind Trial R2 — Pro | `pro` (post-contract tightening) | Fresh copy, no `solution/` or `tests/` | **`1.0`** | **`17 / 0 / 0`** | `1.54s` | `artifacts/blind_trial_r2_pro_report.json` |
-| 6. Oracle Reference | `solution/solve.sh` | Harbor container (`/solution:ro`) | **`1.0`** | **`17 / 0 / 0`** | `2.20s` | `artifacts/solution_report.json` |
+| 6. Oracle Reference | `solution/solve.sh` | Harbor container (`/solution:ro`) | **`1.0`** | **`17 / 0 / 0`** | `2.20s` | `artifacts/docker_oracle_run.log` |
 
 ## 2. How Round 1 Blind Trials Improved Task Quality (Spec-Ambiguity Audit)
 
@@ -28,7 +37,7 @@ Running two independent blind solvers (`flash` in `4m46s` and `pro` in `5m57s`) 
 4. **Legacy mirror ICD-10 casing during `v2` write rollback:** Both models mirrored `ENC-EAST-ROLLBACK-01` back to `legacy_encounters` with raw `k219` instead of canonical `K21.9`.
    - *Fix:* Documented canonical ICD-10 preference in `instruction.md`, and asserted both legacy mirror persistence (`K219` normalized) and canonical `encounter_versions.icd10_code == "K21.9"`.
 
-**Zero semantic tests were weakened:** after tightening the contract, all **18/18 semantic mutants** remained killed (**100.0%**, including `M11_break_lossless_rollback_mirror`), all **6/6 anti-cheat checks** remained blocked, and **fresh Round 2 blind sandboxes** yielded **2/2 full passes (`17/17`, `reward=1.0`)**:
+At the time, the 17-case suite was paired with an 18-mutant harness. The two fresh Round 2 blind sandboxes both passed that historical suite (`17/17`, `reward=1.0`); no blind trial has been rerun on the current suite:
 - Round 2 Flash (`01:35:34Z` → `01:40:54Z`, `~5m20s` solve time): Docker verifier `01:40:59Z` → `01:41:01Z`, `reward=1.0`, `17 passed, 1 warning in 1.45s`, `observed_billing_tokens: null`.
 - Round 2 Pro (`01:35:34Z` → `01:43:31Z`, `~7m57s` solve time): Docker verifier `01:43:37Z` → `01:43:39Z`, `reward=1.0`, `17 passed, 1 warning in 1.54s`, `observed_billing_tokens: null`.
 
@@ -38,12 +47,12 @@ Running two independent blind solvers (`flash` in `4m46s` and `pro` in `5m57s`) 
 - Negative billing claim amounts: `environment/seed_data.py` generates only non-negative parseable amounts plus corrupt/non-numeric strings; `Decimal` exact cent conservation holds identically.
 
 ## 4. Reference Checkpoint Verification (M1–M5, Deterministic)
-Source: `milestones/run_metrics.jsonl` & `artifacts/milestone_checkpoints.json` (Python `3.13.18`, `2026-12-26T01:35:21Z`, total `1.706s`, `observed_billing_tokens: null`).
+Source: `milestones/run_metrics.jsonl` and `artifacts/milestone_checkpoints.json` (Python `3.13.18`, `2026-12-26T13:19:29Z`, total `2.125s`, `observed_billing_tokens: null`).
 
 | Milestone | Started (UTC) | Finished (UTC) | Duration | Exit Code | Status | Output |
 |---|---|---|---:|---:|---|---|
-| **M1** | `2026-12-26T01:35:19Z` | `2026-12-26T01:35:19Z` | `0.027s` | `0` | `PASSED` | `20 tables (5 legacy + 15 v2) + 3 campus routing flags verified.` |
-| **M2** | `2026-12-26T01:35:19Z` | `2026-12-26T01:35:19Z` | `0.024s` | `0` | `PASSED` | `555 unique MPIs (0 false merges), 3-field PII vault clean.` |
-| **M3** | `2026-12-26T01:35:19Z` | `2026-12-26T01:35:19Z` | `0.025s` | `0` | `PASSED` | `enc=1775+25/1800, att=100+5+15/120, cents=50374969+279154==50654123.` |
-| **M4** | `2026-12-26T01:35:19Z` | `2026-12-26T01:35:19Z` | `0.110s` | `0` | `PASSED` | `shadow_verify diff_count=0 across 1800 encounters.` |
-| **M5** | `2026-12-26T01:35:19Z` | `2026-12-26T01:35:21Z` | `1.520s` | `0` | `PASSED` | `full verifier suite exited 0.` |
+| **M1** | `2026-12-26T13:19:27Z` | `2026-12-26T13:19:27Z` | `0.022s` | `0` | `PASSED` | `M1 CHECKPOINT PASSED: 20 tables (5 legacy + 15 v2) + 3 campus routing flags verified.` |
+| **M2** | `2026-12-26T13:19:27Z` | `2026-12-26T13:19:27Z` | `0.031s` | `0` | `PASSED` | `M2 CHECKPOINT PASSED: 555 unique MPIs (0 false merges), 3-field PII vault clean.` |
+| **M3** | `2026-12-26T13:19:27Z` | `2026-12-26T13:19:27Z` | `0.040s` | `0` | `PASSED` | `M3 CHECKPOINT PASSED: enc=1775+25/1800, att=100+5+15/120, cents=50374969+279154==50654123.` |
+| **M4** | `2026-12-26T13:19:27Z` | `2026-12-26T13:19:28Z` | `0.258s` | `0` | `PASSED` | `M4 CHECKPOINT PASSED: shadow_verify diff_count=0 across 1800 encounters.` |
+| **M5** | `2026-12-26T13:19:28Z` | `2026-12-26T13:19:29Z` | `1.774s` | `0` | `PASSED` | `M5 CHECKPOINT PASSED: full verifier suite exited 0, reward 1.0.` |

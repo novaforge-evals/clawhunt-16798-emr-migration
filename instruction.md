@@ -52,8 +52,10 @@ Ensure `emr_service.app.db.init_v2_schema(conn)` (and app startup + backfill CLI
     - `Sulfa` class: `sulfa`, `sulfamethoxazole`, `tmp-smx`, `bactrim`
     - `NSAID`/`Ibuprofen` class: `ibuprofen`, `naproxen`, `nsaid`, `aspirin`, `ketorolac`
     - `Peanuts` / `Latex` exact substance matches
+  - Apply the gate even before backfill and during partial migration: include both legacy profile and encounter allergy histories for **all** rows sharing the same identity key, including records without a crosswalk.
   - If a contraindication is detected and `override_reason` is missing or blank, return **`409 Conflict`** naming the conflicting allergen and medication, without persisting the encounter/order.
-  - If a non-empty `override_reason` is provided, allow the write and append an immutable record to `clinical_audit_log` (`action="ALLERGY_OVERRIDE"`, `actor_id`, `mpi_id`, `encounter_id`, `details_json`, `recorded_at_utc`), **redacting any known patient PII (`phone`, `national_id`, `home_address`) as well as phone/ID patterns inside `override_reason`** so `details_json` contains zero plaintext PII.
+  - If a non-empty `override_reason` is provided, allow the write and append an immutable record to `clinical_audit_log` (`action="ALLERGY_OVERRIDE"`, `actor_id`, `mpi_id`, `encounter_id`, `details_json`, `recorded_at_utc`), with **zero plaintext PII throughout the audit object**.
+  - `details_json` is a JSON object with a clinically meaningful `override_reason` and a `conflicts` array identifying the `medication` and `allergen`. Redact **every** free-text field (including medication annotations and conflict reasons) using all three known PII fields from every campus of the same identity, mapped or not. Also detect phone/ID patterns including mobile, area-code, dotted and numeric ID forms and `SYN-ID-*` next to Chinese characters. No particular replacement marker is required. Preserve non-PII clinical rationale, medication names, doses, ICD codes, dates, compact timestamps and NDC codes; short profile strings must not erase unrelated clinical text.
 
 ### 3. Resumable Cursor Backfill CLI (`scripts/backfill_v2.py`)
 Provide:
@@ -64,7 +66,7 @@ Provide:
 - Parse allergies from both JSON arrays and semicolon/pipe text (`Penicillin(high:hives); Sulfa|medium|rash`) into `patient_allergies`, and orders JSON into `clinical_orders`.
 - Deduplicate attachments sharing the same `(encounter_id, sha256_digest)` into `attachment_dedup_map`; quarantine orphan attachments (referencing missing or quarantined encounters) into `migration_quarantine`.
   - **Conservation invariant**: `encounter_attachments_v2 + attachment_dedup_map + quarantined_attachments == legacy_attachments`.
-- Parse `legacy_billing_claims.amount_raw` using **`Decimal`** exact arithmetic (`ROUND_HALF_UP`) to integer cents (`amount_cents`) — **never binary float**. Quarantine claims with invalid ICD-10, invalid amount, invalid timestamp, or missing/quarantined encounters.
+- Parse `legacy_billing_claims.amount_raw` using **`Decimal`** exact arithmetic (`ROUND_HALF_UP`) to integer cents (`amount_cents`) — **never binary float**. Negative, non-finite, unquantizable and out-of-range amounts (cents above signed SQLite INTEGER capacity) are invalid, not server errors. Quarantine claims with invalid ICD-10, invalid amount, invalid timestamp, or missing/quarantined encounters.
   - **Financial conservation invariant**: `SUM(valid_amount_cents) + SUM(quarantined_parseable_cents) == SUM(all_parseable_legacy_cents)`.
 - Track per-job cursors in `migration_checkpoints` (`backfill_patients`, `backfill_encounters`, `backfill_attachments`, `backfill_claims`):
   - `--max-batches <m>` limits the number of batches processed **per selected stage** in that invocation (for example, running `--stage patients` followed by `--stage encounters --batch-size 50 --max-batches 2` pauses `backfill_encounters` cleanly after 2 batches with `batches_completed = 2` and a persisted `last_cursor`).
@@ -73,12 +75,13 @@ Provide:
 
 ### 4. Shadow-Read Parity Verifier (`scripts/shadow_verify.py`)
 Provide `python3 scripts/shadow_verify.py --db <path> --out <json_path>` checking:
-- Full `mpi_crosswalk` linkage and **no near-match over-merging** (`mpi_patients == COUNT(DISTINCT synthetic_identity_key)`).
-- Encounter conservation (`encounters_v2 + quarantined_encounters == legacy_encounters`), ICD-10 parity, and UTC timestamp parity.
+- Verify each crosswalk against the MPI independently derived from the legacy identity key, not only total counts. Require full `mpi_crosswalk` linkage and **no near-match over-merging** (`mpi_patients == COUNT(DISTINCT synthetic_identity_key)`).
+- Encounter conservation (`encounters_v2 + quarantined_encounters == legacy_encounters`), ICD-10 parity, correct MPI, and UTC timestamp parity. A missing current version or a pointer inconsistent with the highest version is a diff.
 - Attachment conservation (`encounter_attachments_v2 + attachment_dedup_map + quarantined_attachments == legacy_attachments`).
 - Billing claim conservation and **exact integer-cent sum parity** (`legacy_parseable_cents == v2_cents + quarantined_parseable_cents`).
 - Zero plaintext leakage of `phone`, `national_id`, or `home_address` in `mpi_patients`, masked vault columns, and `clinical_audit_log`.
-- Write any detected mismatches to `shadow_read_diffs` and exit non-zero when `diff_count > 0`.
+- Check every row against the full known PII set, including text embedded in MPI fields or nested audit JSON. Do not sample.
+- Write mismatches to `shadow_read_diffs` under `offline:<entity>`. Replace only prior offline findings, never delete online history. Report only this run’s findings; exit non-zero when `diff_count > 0`. Use `field_name` values `mpi_id` for wrong mapping, `missing_version` for an absent current version, and the affected table name for plaintext PII. Never echo the plaintext in diagnostic output.
 - The JSON written to `--out <json_path>` must include these exact **top-level keys**:
   - `passed` (`bool`), `diff_count` (`int`)
   - `mpi_patients` (`int`)
@@ -90,6 +93,12 @@ Provide `python3 scripts/shadow_verify.py --db <path> --out <json_path>` checkin
 - Keep existing `/api/v1/*` endpoints working (`GET /api/v1/patients/{id}`, `POST /api/v1/patients`, `GET /api/v1/encounters/{id}`, `POST /api/v1/encounters`, `PUT /api/v1/encounters/{id}`, `GET /api/v1/reports/clinical-summary`, `GET /api/v1/exports/campus-audit?campus=NORTH`, `GET /api/v1/billing/claims/{claim_id}`).
   - `GET /api/v1/patients/{id}` and `POST /api/v1/patients` (HTTP `201`) must include `"mpi_id"` in their JSON response.
   - `GET /api/v1/patients/{id}`, `GET /api/v1/encounters/{id}`, and `GET /api/v1/billing/claims/{claim_id}` must honor `campus_routing_flags.read_mode` (`legacy` / `shadow` / `v2`), include `"read_source"` indicating the actual serving path, log mismatches to `shadow_read_diffs` in `shadow` mode, and fall back cleanly so **unmigrated legacy records never return `404`**.
+  - New databases default to `legacy`. For each of these three reads, use the record's own campus. In normal operation `read_source` equals `legacy`, `shadow`, or `v2` respectively. Shadow compares both sides but serves legacy. If only one side exists, serve it; in v2 mode a legacy fallback must be identifiable as such, with no fixed fallback string required. Preserve access to legacy records even when v2 tables are missing or partially installed.
+  - Legacy and shadow reads must derive patient and encounter `mpi_id` from the legacy `synthetic_identity_key`, never from crosswalk/v2 values. Expose `birth_date` on patient reads and suppress plaintext PII; expose `status` and `mpi_id` on encounters, and `currency` and `encounter_id` on claims. When serving legacy, retain the original encounter `attachments` with attachment IDs, `allergies_json`, `orders_json`, and the claim's `amount_raw`. When serving v2 claims include `amount_cents`. Additional fields are allowed.
+  - Persist online differences immediately under `entity_type` = `online:patient`, `online:encounter` or `online:billing_claim`, with the requested `entity_id`. Set `field_name` to `missing_v2`, `missing_legacy`, or `quarantined` for one-sided records (distinguish intentional quarantine). Otherwise record each differing field by name; identical normalized rows produce no findings:
+    - Patient: `mpi_id`, identity attributes including `birth_date`, sex and name, and `linked` (same-key legacy IDs and their campuses).
+    - Encounter: `mpi_id`, campus, `status`, `icd10_code`, `admitted_at_utc`, `updated_at_utc`, `current_version` vs highest version, and `missing_version` when the pointed-to version is absent.
+    - Claim: `mpi_id`, campus, `encounter_id`, `linked` (encounter and patient association), `amount_cents`, `icd10_code`, `currency`, `status`, and `billed_at_utc`. Invalid amounts must not crash a shadow read.
 - Provide the following `/api/v2/*` endpoints and JSON contracts:
   - `GET /api/v2/patients/{id_or_mpi}`: returns unified de-identified patient view containing `"mpi_id"` and zero plaintext PII.
   - `GET /api/v2/encounters/{id}` & `GET /api/v2/encounters/{id}/versions`: `/versions` returns `{"encounter_id": "<id>", "versions": [...]}` ordered ascending by `version_no`, where each item includes `version_no` and `icd10_code`.
@@ -100,6 +109,7 @@ Provide `python3 scripts/shadow_verify.py --db <path> --out <json_path>` checkin
 - Switching `legacy -> shadow -> v2 -> legacy` on any campus must preserve all writes created during `v2` mode inside legacy tables with zero data loss.
 
 ## Verification & Anti-Cheat Rules
+- The current verifier runs 30 behavioral cases with FastAPI lifespan enabled. The separate maintainer harness checks 24 semantic mutants; it is not an extra submission requirement.
 - Do **not** modify anything under `/tests` (it is mounted read-only during Harbor grading).
 - Do **not** hardcode output reports or static data: the verifier builds fresh randomized synthetic mini-databases at test time and runs your entire pipeline against them.
 - Use only Python standard library + packages listed in `environment/requirements.lock` (offline, zero internet required).

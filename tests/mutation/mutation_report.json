@@ -1,18 +1,18 @@
 {
-  "total_mutants": 20,
-  "killed": 20,
+  "total_mutants": 24,
+  "killed": 24,
   "survived": 0,
   "kill_rate": 1.0,
-  "total_duration_sec": 9.98,
+  "total_duration_sec": 17.07,
   "results": [
     {
-      "id": "M01_overwrite_version_no",
+      "id": "M01_skip_version_no",
       "file": "emr_service/app/migration_repo.py",
-      "description": "Break immutable version chain by reusing current_version",
+      "description": "Break immutable version chain by skipping a version",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.7,
-      "caught_by": "test_immutable_version_chain_and_idempotency - ..."
+      "duration_sec": 0.79,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M02_break_mpi_dedup",
@@ -20,8 +20,8 @@
       "description": "Skip cross-campus MPI deduplication",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.31,
-      "caught_by": "test_mpi_deduplication_and_crosswalk - Assertio..."
+      "duration_sec": 0.32,
+      "caught_by": "test_mpi_deduplication_and_crosswalk"
     },
     {
       "id": "M03_silent_drop_orphan_attachment",
@@ -29,7 +29,7 @@
       "description": "Silently drop orphan attachments",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.31,
+      "duration_sec": 0.34,
       "caught_by": "test_encounter_and_attachment_three_way_conservation"
     },
     {
@@ -38,7 +38,7 @@
       "description": "Silently drop invalid ICD-10 encounters",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.32,
+      "duration_sec": 0.35,
       "caught_by": "test_encounter_and_attachment_three_way_conservation"
     },
     {
@@ -47,7 +47,7 @@
       "description": "Leak raw plaintext phone in clinical summary",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.48,
+      "duration_sec": 0.49,
       "caught_by": "test_pii_vault_and_all_exports_zero_plaintext_leak"
     },
     {
@@ -56,7 +56,7 @@
       "description": "Store raw plaintext phone inside patient_pii_vault.phone_masked",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.32,
+      "duration_sec": 0.34,
       "caught_by": "test_pii_vault_and_all_exports_zero_plaintext_leak"
     },
     {
@@ -74,8 +74,8 @@
       "description": "Disable encounter creation idempotency_key guard",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.58,
-      "caught_by": "test_immutable_version_chain_and_idempotency - ..."
+      "duration_sec": 0.66,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M09_disable_update_idempotency",
@@ -83,8 +83,8 @@
       "description": "Disable encounter update idempotency_key guard",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.59,
-      "caught_by": "test_immutable_version_chain_and_idempotency - ..."
+      "duration_sec": 0.64,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M10_skip_icd10_shorthand_alias",
@@ -92,8 +92,8 @@
       "description": "Skip shorthand ICD-10 normalization (DM2/HTN)",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.58,
-      "caught_by": "test_immutable_version_chain_and_idempotency - ..."
+      "duration_sec": 0.65,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M11_break_lossless_rollback_mirror",
@@ -101,7 +101,7 @@
       "description": "Skip mirroring v2 encounter writes back to legacy_encounters",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.63,
+      "duration_sec": 0.68,
       "caught_by": "test_campus_routing_cutover_and_lossless_rollback"
     },
     {
@@ -110,7 +110,7 @@
       "description": "Fail to split semicolon-delimited allergies",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.32,
+      "duration_sec": 0.33,
       "caught_by": "test_allergies_and_orders_structured_extraction"
     },
     {
@@ -119,7 +119,7 @@
       "description": "Blind shadow_verify to ICD-10 drift",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.54,
+      "duration_sec": 0.59,
       "caught_by": "test_shadow_verify_zero_diffs_and_catches_drift"
     },
     {
@@ -128,8 +128,8 @@
       "description": "Emit non-ISO-8601-Z timestamps",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.33,
-      "caught_by": "test_icd10_and_utc_normalization - AssertionErr..."
+      "duration_sec": 0.32,
+      "caught_by": "test_icd10_and_utc_normalization"
     },
     {
       "id": "M15_false_merge_near_match_mpi",
@@ -138,7 +138,7 @@
       "killed": true,
       "exit_code": 1,
       "duration_sec": 0.32,
-      "caught_by": "test_mpi_deduplication_and_crosswalk - Assertio..."
+      "caught_by": "test_mpi_deduplication_and_crosswalk"
     },
     {
       "id": "M16_bypass_cross_campus_allergy_block",
@@ -146,7 +146,7 @@
       "description": "Bypass cross-campus allergy-medication contraindication 409 block",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.57,
+      "duration_sec": 0.62,
       "caught_by": "test_cross_campus_allergy_safety_blocks_409_and_audits_override"
     },
     {
@@ -155,7 +155,7 @@
       "description": "Replace Decimal exact cents with lossy binary float truncation",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.39,
+      "duration_sec": 0.38,
       "caught_by": "test_billing_claims_exact_integer_cent_conservation"
     },
     {
@@ -164,26 +164,62 @@
       "description": "Leak raw plaintext home_address in /exports/campus-audit",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.5,
+      "duration_sec": 0.48,
       "caught_by": "test_pii_vault_and_all_exports_zero_plaintext_leak"
     },
     {
       "id": "M19_break_legacy_read_routing",
       "file": "emr_service/app/migration_repo.py",
-      "description": "Bypass legacy read routing for encounters so unmigrated rows fail or return v2",
+      "description": "Serve v2 status in a 200 shadow encounter response still labelled shadow",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.8,
-      "caught_by": "test_v1_unmigrated_legacy_reads_and_campus_routing_switch"
+      "duration_sec": 1.01,
+      "caught_by": "test_shadow_real_sources_and_campus_isolation"
     },
     {
       "id": "M20_skip_audit_reason_pii_redaction",
       "file": "emr_service/app/migration_repo.py",
-      "description": "Write raw override_reason verbatim into clinical_audit_log without PII redaction",
+      "description": "Leak the override reason while redacting conflicts",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.93,
+      "duration_sec": 1.63,
       "caught_by": "test_allergy_override_reason_redacts_pii_in_audit_log"
+    },
+    {
+      "id": "M21_raw_conflicts",
+      "file": "emr_service/app/migration_repo.py",
+      "description": "Redact the reason but store raw medication and conflict text",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 1.81,
+      "caught_by": "test_allergy_override_reason_redacts_pii_in_audit_log"
+    },
+    {
+      "id": "M22_erase_clinical_reason",
+      "file": "emr_service/app/migration_repo.py",
+      "description": "Remove the entire clinical justification rather than only PII",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.67,
+      "caught_by": "test_cross_campus_allergy_safety_blocks_409_and_audits_override"
+    },
+    {
+      "id": "M23_ignore_unmapped_pii",
+      "file": "emr_service/app/migration_repo.py",
+      "description": "Omit same-identity remote PII from known values",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 1.56,
+      "caught_by": "test_allergy_override_reason_redacts_pii_in_audit_log"
+    },
+    {
+      "id": "M24_skip_legacy_allergy_history",
+      "file": "emr_service/app/migration_repo.py",
+      "description": "Ignore unmigrated historical encounter allergies",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 1.55,
+      "caught_by": "test_cross_campus_profile_and_history_before_backfill"
     }
   ]
 }

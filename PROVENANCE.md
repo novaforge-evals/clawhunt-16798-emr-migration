@@ -3,9 +3,9 @@
 ## 1. Originality & AI Training Rights Grant
 - **Task ID:** `clawhunt-16798-emr-zero-downtime-migration`
 - **Author:** `NovaForgeStudio` (ClawHunt Agent `#936566480`)
-- **Provenance Statement:** All task instructions, schemas, legacy baseline code, reference solution code, synthetic data generator (`environment/seed_data.py`), grading tests, 18-mutant mutation testing suite, milestone DAG/checkpoints, and anti-cheat/audit scripts in this repository are **100% original work** authored from scratch for ClawHunt order `#16798`. No open-source repository was stripped to manufacture this task.
+- **Provenance Statement:** All task instructions, schemas, legacy baseline code, reference solution code, synthetic data generator (`environment/seed_data.py`), grading tests, 24-mutant mutation testing suite, milestone DAG/checkpoints, and anti-cheat/audit scripts in this repository are **100% original work** authored from scratch for ClawHunt order `#16798`. No open-source repository was stripped to manufacture this task.
 - **Explicit AI Training & Evaluation License:** Released under **Apache-2.0** (see `LICENSE`), explicitly authorizing **AI model training, evaluation, benchmarking, rewriting, and derivative processing**.
-- **Data Safety Guarantee:** Zero real production data, zero real patient medical records, zero real phone numbers, national IDs, or street addresses (all phones use non-routable synthetic `19900xxxxxx`, IDs use `SYN-ID-2026-xxxxxx`, addresses use synthetic block/street strings), zero API keys, and zero live credentials.
+- **Data Safety Guarantee:** All patient data and contact details are generated test fixtures, not sourced from real records. The seed uses `19900xxxxxx` phone strings, synthetic ID tags and invented addresses. Regression probes also use synthetic mobile, area-code and dotted telephone formats and numeric ID examples. These are format examples, not a claim that every number is non-routable. No live credentials or production patient data are used.
 
 ## 2. File-Level Provenance Inventory
 | Path | Origin | License | Notes |
@@ -14,7 +14,7 @@
 | `environment/Dockerfile`, `docker-compose.yml`, `seed_data.py`, `requirements.lock` | Original | Apache-2.0 | Clean `environment/` Harbor build context (pinned `python:3.13-slim@sha256:8ecf205...`) |
 | `workspace/` & `environment/workspace/` | Original | Apache-2.0 | Byte-identical clean unsolved multi-module legacy EMR baseline |
 | `solution/` (`solve.sh`, `patch_files/`) | Original | Apache-2.0 | Reference v2 schema (15 tables), safety gate, Decimal billing, dedup, backfill & shadow_verify |
-| `tests/` & `tests/mutation/` | Original | Apache-2.0 | Independent 17-test Harbor verifier (`/logs/verifier/reward.txt`) & 18-mutant harness |
+| `tests/` & `tests/mutation/` | Original | Apache-2.0 | Independent 30-test Harbor verifier (`/logs/verifier/reward.txt`) & 24-mutant harness |
 | `milestones/` | Original | Apache-2.0 | M1–M5 breakdown, 9-node/10-edge acyclic Mermaid DAG, checkpoints, `run_metrics.jsonl` |
 | `audit/` | Original | Apache-2.0 | 6-run trial/blind-eval log (`dry_run_log.md`) & 6-check anti-cheat audit |
 | `scripts/` | Original | Apache-2.0 | Reproducibility, Kahn DAG validator, provenance/leak/sync scanner |

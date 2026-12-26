@@ -35,7 +35,7 @@
 }
 [solve.sh] Running shadow-read verification on /app/data/emr.db
 {
-  "checked_at_utc": "2026-12-26T01:34:57Z",
+  "checked_at_utc": "2026-12-26T13:17:35Z",
   "legacy_patients": 600,
   "mpi_patients": 555,
   "distinct_synthetic_identities": 555,
@@ -69,25 +69,38 @@ cachedir: /tmp/pytest_cache
 rootdir: /tests
 plugins: asyncio-1.5.0, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collecting ... collected 17 items
+collecting ... collected 30 items
 
-../../tests/test_outputs.py::test_schema_v2_tables_exist PASSED          [  5%]
-../../tests/test_outputs.py::test_mpi_deduplication_and_crosswalk PASSED [ 11%]
-../../tests/test_outputs.py::test_mpi_near_match_collisions_not_merged PASSED [ 17%]
-../../tests/test_outputs.py::test_resumable_checkpoint_actually_paused_and_resumed PASSED [ 23%]
-../../tests/test_outputs.py::test_backfill_idempotent_zero_duplicates PASSED [ 29%]
-../../tests/test_outputs.py::test_encounter_and_attachment_three_way_conservation PASSED [ 35%]
-../../tests/test_outputs.py::test_billing_claims_exact_integer_cent_conservation PASSED [ 41%]
-../../tests/test_outputs.py::test_icd10_and_utc_normalization PASSED     [ 47%]
-../../tests/test_outputs.py::test_allergies_and_orders_structured_extraction PASSED [ 52%]
-../../tests/test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak PASSED [ 58%]
-../../tests/test_outputs.py::test_shadow_verify_zero_diffs_and_catches_drift PASSED [ 64%]
-../../tests/test_outputs.py::test_v1_crosswalk_and_v2_endpoints PASSED   [ 70%]
-../../tests/test_outputs.py::test_cross_campus_allergy_safety_blocks_409_and_audits_override PASSED [ 76%]
-../../tests/test_outputs.py::test_immutable_version_chain_and_idempotency PASSED [ 82%]
-../../tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback PASSED [ 88%]
-../../tests/test_outputs.py::test_online_concurrent_traffic_during_backfill PASSED [ 94%]
-../../tests/test_outputs.py::test_dynamic_randomized_seed_full_pipeline PASSED [100%]
+../../tests/test_outputs.py::test_schema_v2_tables_exist PASSED          [  3%]
+../../tests/test_outputs.py::test_mpi_deduplication_and_crosswalk PASSED [  6%]
+../../tests/test_outputs.py::test_mpi_near_match_collisions_not_merged PASSED [ 10%]
+../../tests/test_outputs.py::test_resumable_checkpoint_actually_paused_and_resumed PASSED [ 13%]
+../../tests/test_outputs.py::test_backfill_idempotent_zero_duplicates PASSED [ 16%]
+../../tests/test_outputs.py::test_encounter_and_attachment_three_way_conservation PASSED [ 20%]
+../../tests/test_outputs.py::test_billing_claims_exact_integer_cent_conservation PASSED [ 23%]
+../../tests/test_outputs.py::test_icd10_and_utc_normalization PASSED     [ 26%]
+../../tests/test_outputs.py::test_allergies_and_orders_structured_extraction PASSED [ 30%]
+../../tests/test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak PASSED [ 33%]
+../../tests/test_outputs.py::test_shadow_verify_zero_diffs_and_catches_drift PASSED [ 36%]
+../../tests/test_outputs.py::test_v1_crosswalk_and_v2_endpoints PASSED   [ 40%]
+../../tests/test_outputs.py::test_cross_campus_allergy_safety_blocks_409_and_audits_override PASSED [ 43%]
+../../tests/test_outputs.py::test_immutable_version_chain_and_idempotency PASSED [ 46%]
+../../tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback PASSED [ 50%]
+../../tests/test_outputs.py::test_online_concurrent_traffic_during_backfill PASSED [ 53%]
+../../tests/test_outputs.py::test_dynamic_randomized_seed_full_pipeline PASSED [ 56%]
+../../tests/test_outputs.py::test_v1_unmigrated_legacy_reads_and_campus_routing_switch PASSED [ 60%]
+../../tests/test_outputs.py::test_legacy_reads_without_v2_tables PASSED  [ 63%]
+../../tests/test_outputs.py::test_shadow_real_sources_and_campus_isolation PASSED [ 66%]
+../../tests/test_outputs.py::test_shadow_missing_legacy_quarantine_and_invalid_amount PASSED [ 70%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[crosswalk] PASSED [ 73%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[version] PASSED [ 76%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[mpi_pii] PASSED [ 80%]
+../../tests/test_outputs.py::test_offline_shadow_preserves_online_and_detects_isolated_faults[audit_pii] PASSED [ 83%]
+../../tests/test_outputs.py::test_cross_campus_profile_and_history_before_backfill PASSED [ 86%]
+../../tests/test_outputs.py::test_allergy_override_reason_redacts_pii_in_audit_log PASSED [ 90%]
+../../tests/test_outputs.py::test_invalid_amounts_quarantined_not_rounded_or_crashed PASSED [ 93%]
+../../tests/test_outputs.py::test_shadow_deleted_latest_version_and_clean_recheck PASSED [ 96%]
+../../tests/test_outputs.py::test_short_profile_literals_preserve_doses_and_timestamps PASSED [100%]
 
 =============================== warnings summary ===============================
 test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak
@@ -95,4 +108,4 @@ test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 17 passed, 1 warning in 2.20s =========================
+======================== 30 passed, 1 warning in 3.80s =========================

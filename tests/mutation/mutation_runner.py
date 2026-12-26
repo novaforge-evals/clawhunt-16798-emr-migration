@@ -1,4 +1,4 @@
-"""Mutation testing harness: injects 20 real semantic faults into isolated solution copies and verifies every one is killed."""
+"""Mutation testing harness: injects targeted semantic faults into isolated solution copies and verifies every one is killed."""
 from __future__ import annotations
 
 import argparse
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -17,11 +18,11 @@ TESTS_FILE = ROOT_DIR / "tests" / "test_outputs.py"
 
 MUTANTS: list[dict] = [
     {
-        "id": "M01_overwrite_version_no",
+        "id": "M01_skip_version_no",
         "file": "emr_service/app/migration_repo.py",
         "target": 'new_ver = int(v2["current_version"]) + 1',
-        "replacement": 'new_ver = int(v2["current_version"])',
-        "desc": "Break immutable version chain by reusing current_version",
+        "replacement": 'new_ver = int(v2["current_version"]) + 2',
+        "desc": "Break immutable version chain by skipping a version",
     },
     {
         "id": "M02_break_mpi_dedup",
@@ -47,8 +48,8 @@ MUTANTS: list[dict] = [
     {
         "id": "M05_leak_plaintext_phone_summary",
         "file": "emr_service/app/migration_repo.py",
-        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,",
-        "replacement": "SELECT p.mpi_id, p.canonical_name, (SELECT lp.phone FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS phone_masked, v.national_id_masked, v.address_masked,",
+        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,\n                   COUNT(e.encounter_id)",
+        "replacement": "SELECT p.mpi_id, p.canonical_name, (SELECT lp.phone FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS phone_masked, v.national_id_masked, v.address_masked,\n                   COUNT(e.encounter_id)",
         "desc": "Leak raw plaintext phone in clinical summary",
     },
     {
@@ -69,14 +70,14 @@ MUTANTS: list[dict] = [
         "id": "M08_disable_create_idempotency",
         "file": "emr_service/app/migration_repo.py",
         "target": 'if idem:\n            ex = conn.execute("SELECT encounter_id FROM encounters_v2 WHERE idempotency_key = ?", (idem,)).fetchone()',
-        "replacement": 'if False and idem:\n            ex = conn.execute("SELECT encounter_id FROM encounters_v2 WHERE idempotency_key = ?", (idem,)).fetchone()',
+        "replacement": 'idem = None\n        if idem:\n            ex = conn.execute("SELECT encounter_id FROM encounters_v2 WHERE idempotency_key = ?", (idem,)).fetchone()',
         "desc": "Disable encounter creation idempotency_key guard",
     },
     {
         "id": "M09_disable_update_idempotency",
         "file": "emr_service/app/migration_repo.py",
         "target": 'ex_ver = conn.execute(\n                "SELECT encounter_id FROM encounter_versions WHERE idempotency_key = ?",',
-        "replacement": 'ex_ver = None if True else conn.execute(\n                "SELECT encounter_id FROM encounter_versions WHERE idempotency_key = ?",',
+        "replacement": 'idem = None\n            ex_ver = conn.execute(\n                "SELECT encounter_id FROM encounter_versions WHERE idempotency_key = ?",',
         "desc": "Disable encounter update idempotency_key guard",
     },
     {
@@ -103,8 +104,8 @@ MUTANTS: list[dict] = [
     {
         "id": "M13_hardcode_shadow_verify_pass",
         "file": "scripts/shadow_verify.py",
-        "target": 'if expected_icd and latest and latest["icd10_code"] != expected_icd:',
-        "replacement": 'if False and expected_icd and latest and latest["icd10_code"] != expected_icd:',
+        "target": 'diffs.append((entity, key, field, old, new))',
+        "replacement": 'if field == "icd10_code": continue\n                diffs.append((entity, key, field, old, new))',
         "desc": "Blind shadow_verify to ICD-10 drift",
     },
     {
@@ -131,32 +132,91 @@ MUTANTS: list[dict] = [
     {
         "id": "M17_billing_float_truncation_drift",
         "file": "emr_service/app/normalizers.py",
-        "target": 'return int((dec * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))',
-        "replacement": "return int(float(dec) * 100)",
+        "target": 'cents = int(dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) * 100)',
+        "replacement": "cents = int(float(dec) * 100)",
         "desc": "Replace Decimal exact cents with lossy binary float truncation",
     },
     {
         "id": "M18_leak_home_address_in_export",
+        "expected_test": "test_pii_vault_and_all_exports_zero_plaintext_leak",
         "file": "emr_service/app/migration_repo.py",
-        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,",
-        "replacement": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, (SELECT lp.home_address FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS address_masked,",
+        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,\n               e.encounter_id, ev.icd10_code",
+        "replacement": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, (SELECT lp.home_address FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS address_masked,\n               e.encounter_id, ev.icd10_code",
         "desc": "Leak raw plaintext home_address in /exports/campus-audit",
     },
     {
         "id": "M19_break_legacy_read_routing",
+        "expected_test": "test_shadow_real_sources_and_campus_isolation",
         "file": "emr_service/app/migration_repo.py",
-        "target": "    if leg:\n        return _format_legacy_encounter(leg, mpi_id, \"legacy\")",
-        "replacement": "    if False and leg:\n        return _format_legacy_encounter(leg, mpi_id, \"legacy\")",
-        "desc": "Bypass legacy read routing for encounters so unmigrated rows fail or return v2",
+        "target": "return _format_legacy_encounter(conn, leg, mpi_id, source)",
+        "replacement": 'return _format_legacy_encounter(conn, {**leg, "status": v2["status"]} if v2 else leg, mpi_id, source)',
+        "desc": "Serve v2 status in a 200 shadow encounter response still labelled shadow",
     },
     {
         "id": "M20_skip_audit_reason_pii_redaction",
+        "expected_test": "test_allergy_override_reason_redacts_pii_in_audit_log",
         "file": "emr_service/app/migration_repo.py",
-        "target": "safe_reason = redact_free_text_pii(reason, known_pii)",
-        "replacement": "safe_reason = reason",
-        "desc": "Write raw override_reason verbatim into clinical_audit_log without PII redaction",
+        "target": 'details = scrub({"override_reason": reason, "conflicts": conflicts})',
+        "replacement": 'details = {"override_reason": reason, "conflicts": scrub(conflicts)}',
+        "desc": "Leak the override reason while redacting conflicts",
+    },
+    {
+        "id": "M21_raw_conflicts",
+        "expected_test": "test_allergy_override_reason_redacts_pii_in_audit_log",
+        "file": "emr_service/app/migration_repo.py",
+        "target": 'details = scrub({"override_reason": reason, "conflicts": conflicts})',
+        "replacement": 'details = {"override_reason": scrub(reason), "conflicts": conflicts}',
+        "desc": "Redact the reason but store raw medication and conflict text",
+    },
+    {
+        "id": "M22_erase_clinical_reason",
+        "expected_test": "test_cross_campus_allergy_safety_blocks_409_and_audits_override",
+        "file": "emr_service/app/migration_repo.py",
+        "target": 'details = scrub({"override_reason": reason, "conflicts": conflicts})',
+        "replacement": 'details = scrub({"override_reason": "[MASKED]", "conflicts": conflicts})',
+        "desc": "Remove the entire clinical justification rather than only PII",
+    },
+    {
+        "id": "M23_ignore_unmapped_pii",
+        "expected_test": "test_allergy_override_reason_redacts_pii_in_audit_log",
+        "file": "emr_service/app/migration_repo.py",
+        "target": 'for p in profiles for k in ("phone", "national_id", "home_address")',
+        "replacement": 'for p in profiles if p["legacy_patient_id"] == legacy_patient_id for k in ("phone", "national_id", "home_address")',
+        "desc": "Omit same-identity remote PII from known values",
+    },
+    {
+        "id": "M24_skip_legacy_allergy_history",
+        "expected_test": "test_cross_campus_profile_and_history_before_backfill",
+        "file": "emr_service/app/migration_repo.py",
+        "target": 'combined.extend(parse_allergies(row["allergies_json"])[0])',
+        "replacement": "pass",
+        "desc": "Ignore unmigrated historical encounter allergies",
     },
 ]
+
+
+def assertion_failure(report: Path, exit_code: int) -> str | None:
+    """Accept a single pytest call-phase assertion, never setup/collection/runtime errors."""
+    if exit_code != 1 or not report.exists():
+        return None
+    try:
+        root = ET.parse(report)
+    except ET.ParseError:
+        return None
+    failures = root.findall(".//testcase[failure]")
+    if len(failures) != 1 or root.find(".//error") is not None:
+        return None
+    case = failures[0]
+    failure = case.find("failure")
+    trace = failure.text or ""
+    if not case.get("classname", "").endswith("test_outputs"):
+        return None
+    # Plain asserts keep the exception type in JUnit even without a message.
+    if not failure.get("message", "").startswith("AssertionError"):
+        return None
+    if "test_outputs.py:" not in trace or "    assert " not in trace:
+        return None
+    return case.get("name")
 
 
 def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
@@ -172,26 +232,32 @@ def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
 
             fpath = ws / m["file"]
             src = fpath.read_text(encoding="utf-8")
-            assert m["target"] in src, f"Mutant {m['id']} target not found in {m['file']}"
-            fpath.write_text(src.replace(m["target"], m["replacement"], 1), encoding="utf-8")
-
+            if src.count(m["target"]) != 1:
+                raise ValueError(f"Expected exactly one target for {m['id']} in {m['file']}")
+            if m["id"].startswith("M18"):
+                audit = src.split("def export_campus_audit_deidentified(")[1].split("\ndef ")[0]
+                if m["target"] not in audit:
+                    raise ValueError("M18 must mutate only the campus audit export")
+            mutated = src.replace(m["target"], m["replacement"])
+            compile(mutated, m["file"], "exec")
+            fpath.write_text(mutated, encoding="utf-8")
+            report = Path(td) / "pytest.xml"
             env = dict(os.environ)
             env["EMR_TARGET_WORKSPACE"] = str(ws)
             mt0 = time.time()
             proc = subprocess.run(
-                [sys.executable, "-m", "pytest", str(TESTS_FILE), "-q", "--tb=no", "-x"],
+                [sys.executable, "-m", "pytest", str(TESTS_FILE), "-q", "--tb=short", "--assert=plain", "-x", "-p", "no:cacheprovider", f"--junitxml={report}"],
                 env=env, capture_output=True, text=True, timeout=90,
             )
             dur = round(time.time() - mt0, 2)
-            is_killed = proc.returncode != 0
+            caught_clean = assertion_failure(report, proc.returncode)
+            if m.get("expected_test") and caught_clean != m["expected_test"]:
+                caught_clean = None
+            is_killed = bool(caught_clean)
             if is_killed:
                 killed += 1
-            raw_fail = next(
-                (ln.strip() for ln in (proc.stdout + proc.stderr).splitlines() if ln.startswith("FAILED")),
-                "exit!=0" if is_killed else "SURVIVED",
-            )
-            # Strip absolute paths from caught_by for clean portability
-            caught_clean = raw_fail.split("tests/test_outputs.py::")[-1] if "tests/test_outputs.py::" in raw_fail else raw_fail
+            else:
+                caught_clean = "SURVIVED" if proc.returncode == 0 else "INVALID: no behavioral assertion"
             results.append({
                 "id": m["id"],
                 "file": m["file"],
@@ -226,11 +292,13 @@ def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
             f"- **Kill Rate:** {kill_rate * 100:.1f}%",
             f"- **Total Duration:** {summary['total_duration_sec']:.2f}s",
             "",
-            "| Mutant ID | Target File | Status | Caught By |",
-            "|---|---|---|---|",
+            "Only a pytest call-phase AssertionError in test_outputs.py counts; startup, collection and runtime errors do not.",
+            "",
+            "| Mutant ID | Target File | Fault | Status | Caught By |",
+            "|---|---|---|---|---|",
         ]
         for r in results:
-            lines.append(f"| `{r['id']}` | `{r['file']}` | **{'KILLED' if r['killed'] else 'SURVIVED'}** | `{r['caught_by']}` |")
+            lines.append(f"| `{r['id']}` | `{r['file']}` | {r['description']} | **{'KILLED' if r['killed'] else 'SURVIVED'}** | `{r['caught_by']}` |")
         out_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return summary
 

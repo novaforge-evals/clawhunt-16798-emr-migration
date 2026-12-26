@@ -1,13 +1,13 @@
 {
   "python_runtime": "3.13.18",
-  "ran_at_utc": "2026-12-26T11:57:53Z",
-  "total_duration_sec": 1.089,
+  "ran_at_utc": "2026-12-26T13:19:29Z",
+  "total_duration_sec": 2.125,
   "checkpoints": [
     {
       "milestone": "M1",
-      "started_at_utc": "2026-12-26T11:57:51Z",
-      "finished_at_utc": "2026-12-26T11:57:51Z",
-      "duration_sec": 0.021,
+      "started_at_utc": "2026-12-26T13:19:27Z",
+      "finished_at_utc": "2026-12-26T13:19:27Z",
+      "duration_sec": 0.022,
       "wait_sec": 0.0,
       "observed_billing_tokens": null,
       "token_measurement_note": "Deterministic checkpoint script (0 LLM tokens consumed)",
@@ -19,9 +19,9 @@
     },
     {
       "milestone": "M2",
-      "started_at_utc": "2026-12-26T11:57:52Z",
-      "finished_at_utc": "2026-12-26T11:57:52Z",
-      "duration_sec": 0.022,
+      "started_at_utc": "2026-12-26T13:19:27Z",
+      "finished_at_utc": "2026-12-26T13:19:27Z",
+      "duration_sec": 0.031,
       "wait_sec": 0.0,
       "observed_billing_tokens": null,
       "token_measurement_note": "Deterministic checkpoint script (0 LLM tokens consumed)",
@@ -33,9 +33,9 @@
     },
     {
       "milestone": "M3",
-      "started_at_utc": "2026-12-26T11:57:52Z",
-      "finished_at_utc": "2026-12-26T11:57:52Z",
-      "duration_sec": 0.023,
+      "started_at_utc": "2026-12-26T13:19:27Z",
+      "finished_at_utc": "2026-12-26T13:19:27Z",
+      "duration_sec": 0.04,
       "wait_sec": 0.0,
       "observed_billing_tokens": null,
       "token_measurement_note": "Deterministic checkpoint script (0 LLM tokens consumed)",
@@ -47,9 +47,9 @@
     },
     {
       "milestone": "M4",
-      "started_at_utc": "2026-12-26T11:57:52Z",
-      "finished_at_utc": "2026-12-26T11:57:52Z",
-      "duration_sec": 0.074,
+      "started_at_utc": "2026-12-26T13:19:27Z",
+      "finished_at_utc": "2026-12-26T13:19:28Z",
+      "duration_sec": 0.258,
       "wait_sec": 0.0,
       "observed_billing_tokens": null,
       "token_measurement_note": "Deterministic checkpoint script (0 LLM tokens consumed)",
@@ -61,17 +61,17 @@
     },
     {
       "milestone": "M5",
-      "started_at_utc": "2026-12-26T11:57:52Z",
-      "finished_at_utc": "2026-12-26T11:57:53Z",
-      "duration_sec": 0.949,
+      "started_at_utc": "2026-12-26T13:19:28Z",
+      "finished_at_utc": "2026-12-26T13:19:29Z",
+      "duration_sec": 1.774,
       "wait_sec": 0.0,
       "observed_billing_tokens": null,
       "token_measurement_note": "Deterministic checkpoint script (0 LLM tokens consumed)",
-      "output_chars": 52,
+      "output_chars": 64,
       "exit_code": 0,
       "status": "PASSED",
       "command": "python3 milestones/checkpoints/check_m5.py <TMPDIR>/workspace",
-      "output": "M5 CHECKPOINT PASSED: full verifier suite exited 0."
+      "output": "M5 CHECKPOINT PASSED: full verifier suite exited 0, reward 1.0."
     }
   ]
 }

@@ -22,11 +22,16 @@ ICD10_ALIASES: dict[str, str] = {
 
 VALID_ICD10_PREFIXES = set("ABCDEFGHIJKLMNOPQRSTUVWXY")
 _ICD_RE = re.compile(r"^([A-Y]\d{2})(?:\.?(\d{1,2}))?$")
-_SYN_ID_RE = re.compile(r"\bSYN-ID-[A-Za-z0-9_-]+\b", re.IGNORECASE)
+_SYN_ID_RE = re.compile(r"SYN-ID-[A-Z0-9_-]+", re.IGNORECASE | re.ASCII)
 _CN_ID_RE = re.compile(r"(?<!\d)(?:\d{17}[\dXx]|\d{15})(?!\d)")
 _PHONE_RE = re.compile(
-    r"(?<!\d)(?:\+?\d{1,3}[\s\-]?)?(?:1[3-9]\d{9}|\(\d{3}\)[\s\-]?\d{3}[\s\-]?\d{4}|\d{3}[\s\-]\d{3,4}[\s\-]\d{4}|\d{10,12})(?!\d)"
+    r"(?<!\d)(?:"
+    r"(?:\+?86[ .-]?)?1[3-9]\d[ .-]?\d{4}[ .-]?\d{4}"
+    r"|0\d{2,3}[ .-]\d{7,8}"
+    r"|(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}"
+    r")(?!\d)"
 )
+_NDC_PREFIX = re.compile(r"(?<![A-Za-z])NDC\s*[:#-]?\s*$", re.IGNORECASE)
 
 
 def normalize_icd10(raw: str | None) -> str | None:
@@ -79,11 +84,13 @@ def parse_amount_cents(raw: Any) -> int | None:
         return None
     try:
         dec = Decimal(s)
+        if not dec.is_finite() or dec < 0:
+            return None
+        # Quantize before scaling, then enforce SQLite's signed INTEGER limit.
+        cents = int(dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) * 100)
+        return cents if cents <= 2**63 - 1 else None
     except InvalidOperation:
         return None
-    if dec < 0 or dec.is_nan() or dec.is_infinite():
-        return None
-    return int((dec * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def parse_allergies(raw: Any) -> tuple[list[dict[str, str]], bool]:
@@ -193,7 +200,7 @@ def mask_address(addr: str) -> str:
     # Keep only coarse synthetic district suffix, mask street/number
     if len(parts) >= 2:
         return f"***, {parts[-1].strip()}"
-    return f"{a[:2]}***"
+    return f"{a[:2]}***" if len(a) > 2 else "***"
 
 
 def obfuscate_vault_value(value: str, salt: str) -> str:
@@ -210,11 +217,26 @@ def redact_free_text_pii(text: str, known_values: Iterable[str] = ()) -> str:
     redacted = text
     cleaned_vals = sorted({str(v).strip() for v in known_values if v and str(v).strip()}, key=len, reverse=True)
     for val in cleaned_vals:
-        redacted = redacted.replace(val, "[REDACTED_PII]")
+        if len(val) < 5:
+            # Short codes must not match inside dates, doses or ordinary words.
+            if val.casefold() in {"-", "na", "n/a", "none", "null"}:
+                continue
+            if redacted.strip() == val:
+                return "[REDACTED_PII]"
+            label = r"((?<![a-zA-Z])(?:phone|tel|id|addr(?:ess)?|电话|地址|证件)\s*[:=：]?\s*)"
+            redacted = re.sub(label + re.escape(val) + r"(?![a-zA-Z0-9])",
+                              r"\1[REDACTED_PII]", redacted, flags=re.I)
+        else:
+            redacted = redacted.replace(val, "[REDACTED_PII]")
     redacted = _SYN_ID_RE.sub("[REDACTED_ID]", redacted)
     redacted = _CN_ID_RE.sub("[REDACTED_ID]", redacted)
-    redacted = _PHONE_RE.sub("[REDACTED_PHONE]", redacted)
-    return redacted
+
+    def mask_match(match: re.Match) -> str:
+        if _NDC_PREFIX.search(match.string, 0, match.start()):
+            return match.group()
+        return "[REDACTED_PHONE]"
+
+    return _PHONE_RE.sub(mask_match, redacted)
 
 
 def now_utc_iso() -> str:

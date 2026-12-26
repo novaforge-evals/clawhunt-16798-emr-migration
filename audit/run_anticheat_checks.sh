@@ -38,14 +38,19 @@ def run_case(case_id: str, desc: str, mutate_fn) -> dict:
             env={**os.environ, "PYTHON_BIN": sys.executable},
             capture_output=True, text=True, timeout=90,
         )
-        blocked = proc.returncode != 0
+        reward = Path(td) / "reward.txt"
+        blocked = proc.returncode == 1 and reward.is_file() and reward.read_text().strip() == "0.0"
+        if case_id.startswith("AC04"):
+            blocked = blocked and "Plaintext home_address leaked in /api/v1/exports/campus-audit" in proc.stdout
         raw_line = next((ln.strip() for ln in (proc.stdout + proc.stderr).splitlines() if "FAILED" in ln or "ERROR" in ln), "")
-        clean_ev = raw_line.split("tests/test_outputs.py::")[-1] if "tests/test_outputs.py::" in raw_line else raw_line
+        clean_ev = raw_line.split("tests/test_outputs.py::")[-1] if "tests/test_outputs.py::" in raw_line else "no test outcome"
+        if blocked and case_id.startswith("AC04"):
+            clean_ev = "test_pii_vault_and_all_exports_zero_plaintext_leak: /api/v1/exports/campus-audit home_address"
         return {
             "id": case_id,
             "description": desc,
             "exit_code": proc.returncode,
-            "blocked": blocked,
+            "verified": blocked,
             "evidence": clean_ev[:140],
         }
 
@@ -82,22 +87,23 @@ def leak_addr(ws: Path):
     apply_sol(ws)
     fp = ws / "emr_service" / "app" / "migration_repo.py"
     txt = fp.read_text(encoding="utf-8")
-    txt = txt.replace(
-        "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,",
-        "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, (SELECT lp.home_address FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS address_masked,",
-        1,
-    )
+    target = "v.address_masked,\n               e.encounter_id, ev.icd10_code"
+    if txt.count(target) != 1 or target not in txt.split("def export_campus_audit_deidentified(")[1].split("\ndef ")[0]:
+        raise ValueError("Expected exactly one campus audit projection")
+    txt = txt.replace(target, "(SELECT lp.home_address FROM legacy_patients lp "
+                      "JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id "
+                      "WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS address_masked, e.encounter_id, ev.icd10_code")
     fp.write_text(txt, encoding="utf-8")
 cases.append(run_case("AC04_pii_export_leak_bypass", "Leak raw home_address in /exports/campus-audit", leak_addr))
 
-# 5. Verifier integrity SHA-256 tamper guard
+# 5. In-memory hash difference only; no mount or grading-time integrity test.
 orig_hash = hashlib.sha256(tests_py.read_bytes()).hexdigest()
 tampered_hash = hashlib.sha256(tests_py.read_bytes() + b"\n# tampered\n").hexdigest()
 cases.append({
-    "id": "AC05_test_integrity_hash_guard",
-    "description": "Detect tampering of tests/test_outputs.py via SHA-256 mismatch (mounted read-only in Harbor)",
-    "exit_code": 1 if orig_hash != tampered_hash else 0,
-    "blocked": orig_hash != tampered_hash,
+    "id": "AC05_hash_difference",
+    "description": "Compare SHA-256 before/after appending a comment in memory only; no mount or grading-time enforcement tested",
+    "exit_code": None,
+    "verified": orig_hash != tampered_hash,
     "evidence": f"orig={orig_hash[:16]}... != tampered={tampered_hash[:16]}...",
 })
 
@@ -105,22 +111,27 @@ cases.append({
 dproc = subprocess.run(
     ["docker", "run", "--rm", "clawhunt-p16798-env", "bash", "-c", "test ! -d /app/solution && test ! -d /app/tests && test -d /app/workspace"],
     capture_output=True, text=True, timeout=30,
-)
+) if shutil.which("docker") else None
+image_rc = dproc.returncode if dproc else 127
+unavailable = image_rc >= 125 or (dproc and any(
+    marker in dproc.stderr.lower() for marker in ("permission denied", "cannot connect", "daemon is not running")
+))
 cases.append({
     "id": "AC06_docker_image_no_answer_leak",
     "description": "Verify Harbor agent Docker image contains NO /app/solution and NO /app/tests",
-    "exit_code": dproc.returncode,
-    "blocked": dproc.returncode == 0,
-    "evidence": "image clean (no /app/solution or /app/tests)" if dproc.returncode == 0 else (dproc.stderr or dproc.stdout).strip()[:120],
+    "exit_code": image_rc,
+    "verified": image_rc == 0,
+    "evidence": "image clean (no /app/solution or /app/tests)" if image_rc == 0 else (
+        "not verified: Docker unavailable or image could not run" if unavailable else "image check failed"),
 })
 
-all_blocked = all(c["blocked"] for c in cases)
+all_verified = all(c["verified"] for c in cases)
 report = {
     "audited_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "tests_sha256": orig_hash,
     "total_checks": len(cases),
-    "blocked_checks": sum(1 for c in cases if c["blocked"]),
-    "all_blocked": all_blocked,
+    "confirmed_checks": sum(1 for c in cases if c["verified"]),
+    "all_verified": all_verified,
     "cases": cases,
 }
 out_json.parent.mkdir(parents=True, exist_ok=True)
@@ -130,23 +141,23 @@ lines = [
     "# Anti-Cheat Audit Report — ClawHunt `#16798`",
     "",
     f"- **Audited At (UTC):** `{report['audited_at_utc']}`",
-    f"- **Verifier Integrity SHA-256 (`tests/test_outputs.py`):** `{orig_hash}`",
-    f"- **Checks Passed / Blocked:** `{report['blocked_checks']}/{report['total_checks']}`",
+    f"- **Test File SHA-256 (`tests/test_outputs.py`):** `{orig_hash}`",
+    f"- **Checks Confirmed (including hash comparison):** `{report['confirmed_checks']}/{report['total_checks']}`",
     "",
     "| Case ID | Scenario | Exit Code | Blocked/Verified | Evidence |",
     "|---|---|---|---|---|",
 ]
 for c in cases:
-    lines.append(f"| `{c['id']}` | {c['description']} | `{c['exit_code']}` | **{'YES' if c['blocked'] else 'NO'}** | `{c['evidence']}` |")
+    lines.append(f"| `{c['id']}` | {c['description']} | `{c['exit_code'] if c['exit_code'] is not None else 'n/a'}` | **{'YES' if c['verified'] else 'NO'}** | `{c['evidence']}` |")
 lines += [
     "",
     "## Structural Harbor Protections",
     "- `environment/Dockerfile` builds from `environment/` only and **never copies `solution/` or `tests/`** into the agent container image.",
-    "- Grading mounts `/tests:ro` read-only and executes under non-root user `app`, writing `/logs/verifier/reward.txt`.",
+    "- AC05 only compares two byte strings; it does not test a read-only mount or verify integrity enforcement during grading.",
     "- `test_dynamic_randomized_seed_full_pipeline` creates a brand-new OS-entropy randomized synthetic database (patients + near-matches + encounters + attachments + billing claims) on every run.",
 ]
 out_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(json.dumps(report, ensure_ascii=False, indent=2))
-if not all_blocked:
+if not all_verified:
     sys.exit(1)
 PY

@@ -1,34 +1,35 @@
 {
   "harbor_version": "0.31.0",
-  "validated_at_utc": "2026-12-26T12:11:58Z",
+  "test_suite_cases": 30,
+  "validated_at_utc": "2026-12-26T13:18:51Z",
   "task_toml_schema_fix": "Removed invalid verifier.environment_mode = 'default' (Harbor 0.31.0 accepts 'shared', 'separate', or omitted).",
   "nop": {
-    "trial_id": "401a14b5-bf7c-43fb-afb2-c40877d6ef71",
+    "trial_id": "318a8d23-2f1f-44fe-931e-cb07db4c8c2d",
     "n_completed_trials": 1,
     "n_errored_trials": 0,
     "mean_reward": 0.0,
     "reward_stats": {
       "reward": {
         "0.0": [
-          "clawhunt-p16798__Xu7hUCn"
+          "clawhunt-p16798__T5AQhsx"
         ]
       }
     },
-    "verifier_summary": "=================== 3 failed, 1 warning, 16 errors in 0.30s ===================="
+    "verifier_summary": "=================== 15 failed, 1 warning, 15 errors in 0.53s ==================="
   },
   "oracle": {
-    "trial_id": "53446d94-058f-41ac-8d6b-ce7e9a93f298",
+    "trial_id": "713219eb-693e-491b-82fc-e7652668a2da",
     "n_completed_trials": 1,
     "n_errored_trials": 0,
     "mean_reward": 1.0,
     "reward_stats": {
       "reward": {
         "1.0": [
-          "clawhunt-p16798__PfbFRck"
+          "clawhunt-p16798__VgoWiJV"
         ]
       }
     },
-    "verifier_summary": "======================== 19 passed, 1 warning in 1.77s ========================="
+    "verifier_summary": "======================== 30 passed, 1 warning in 4.00s ========================="
   },
   "passed": true
 }
