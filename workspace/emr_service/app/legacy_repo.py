@@ -24,8 +24,8 @@ def create_patient(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[st
     conn.execute(
         """
         INSERT INTO legacy_patients
-        (legacy_patient_id, synthetic_identity_key, campus_code, full_name, birth_date, sex, phone, national_id, allergies_raw, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (legacy_patient_id, synthetic_identity_key, campus_code, full_name, birth_date, sex, phone, national_id, home_address, allergies_raw, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             payload["legacy_patient_id"],
@@ -36,6 +36,7 @@ def create_patient(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[st
             payload["sex"],
             payload["phone"],
             payload["national_id"],
+            payload.get("home_address", ""),
             payload.get("allergies_raw", "[]"),
             payload.get("created_at") or _now_iso(),
         ),
@@ -44,12 +45,25 @@ def create_patient(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[st
     return get_patient(conn, payload["legacy_patient_id"]) or {}
 
 
+def list_patient_merges(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM legacy_patient_merges ORDER BY merge_id").fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_encounter(conn: sqlite3.Connection, encounter_id: str) -> dict[str, Any] | None:
     row = conn.execute(
         "SELECT * FROM legacy_encounters WHERE encounter_id = ?",
         (encounter_id,),
     ).fetchone()
     return dict(row) if row else None
+
+
+def list_attachments_for_encounter(conn: sqlite3.Connection, encounter_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT * FROM legacy_attachments WHERE encounter_id = ? ORDER BY attachment_id",
+        (encounter_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def create_encounter(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +97,7 @@ def update_encounter_inplace(conn: sqlite3.Connection, encounter_id: str, payloa
     existing = get_encounter(conn, encounter_id)
     if not existing:
         return None
-    # Deficiency: overwrites historical record in place with no version chain
+    # Deficiency: overwrites historical record in place with no immutable version chain
     allergies_json = (
         json.dumps(payload["allergies"], ensure_ascii=False)
         if payload.get("allergies") is not None
@@ -117,10 +131,10 @@ def update_encounter_inplace(conn: sqlite3.Connection, encounter_id: str, payloa
 
 
 def clinical_summary_legacy(conn: sqlite3.Connection) -> dict[str, Any]:
-    # Deficiency: leaks raw plaintext phone & national_id into summary payload
+    # Deficiency: leaks raw plaintext phone, national_id, and home_address
     rows = conn.execute(
         """
-        SELECT p.legacy_patient_id, p.campus_code, p.full_name, p.phone, p.national_id,
+        SELECT p.legacy_patient_id, p.campus_code, p.full_name, p.phone, p.national_id, p.home_address,
                COUNT(e.encounter_id) AS encounter_count
         FROM legacy_patients p
         LEFT JOIN legacy_encounters e ON e.legacy_patient_id = p.legacy_patient_id

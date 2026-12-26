@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Harbor reference solution applier (idempotent).
-# Usage: bash solution/solve.sh [--workspace <path>] [--db <path>]
+# Harbor Oracle reference solution applier (idempotent).
+# Works both inside a Harbor container (defaults to /app/workspace & /app/data/emr.db)
+# and locally via --workspace / --db flags.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-TARGET_WS="${1:-$ROOT_DIR/workspace}"
-DB_PATH="${EMR_DB_PATH:-$ROOT_DIR/data/emr.db}"
+
+if [[ -d "/app/workspace" ]]; then
+  TARGET_WS="/app/workspace"
+else
+  TARGET_WS="$ROOT_DIR/workspace"
+fi
+
+if [[ -f "/app/data/emr.db" ]]; then
+  DB_PATH="${EMR_DB_PATH:-/app/data/emr.db}"
+else
+  DB_PATH="${EMR_DB_PATH:-$ROOT_DIR/data/emr.db}"
+fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -23,8 +34,8 @@ cp -R "$SCRIPT_DIR/patch_files/emr_service" "$TARGET_WS/"
 cp -R "$SCRIPT_DIR/patch_files/scripts" "$TARGET_WS/"
 
 if [[ -f "$DB_PATH" ]]; then
-  echo "[solve.sh] Running resumable backfill on $DB_PATH"
-  EMR_DB_PATH="$DB_PATH" "$PYTHON_BIN" "$TARGET_WS/scripts/backfill_v2.py" --db "$DB_PATH" --batch-size 250 --resume
+  echo "[solve.sh] Running resumable backfill (all stages) on $DB_PATH"
+  EMR_DB_PATH="$DB_PATH" "$PYTHON_BIN" "$TARGET_WS/scripts/backfill_v2.py" --db "$DB_PATH" --batch-size 250 --resume --stage all
   echo "[solve.sh] Running shadow-read verification on $DB_PATH"
   EMR_DB_PATH="$DB_PATH" "$PYTHON_BIN" "$TARGET_WS/scripts/shadow_verify.py" --db "$DB_PATH"
   echo "[solve.sh] Cutting over campus routing flags to v2 (dual-write kept enabled for lossless rollback)"

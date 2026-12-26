@@ -1,4 +1,4 @@
-"""Normalized v2 EMR repository: MPI dedup, PII vault, atomic dual-write, immutable versioning, routing & rollback."""
+"""Upgraded v2 EMR repository: MPI strict dedup, 3-field PII vault, allergy safety gate, atomic dual-write, billing & de-identified exports."""
 from __future__ import annotations
 
 import json
@@ -9,6 +9,7 @@ from typing import Any
 
 from .config import get_pii_salt
 from .normalizers import (
+    mask_address,
     mask_national_id,
     mask_phone,
     normalize_icd10,
@@ -19,13 +20,82 @@ from .normalizers import (
     parse_orders,
     salted_hash,
 )
+from .safety import find_allergy_conflicts
 
-# Process-level write serializer to keep SQLite WAL dual-write transactions contention-free
 _WRITE_LOCK = threading.RLock()
+
+
+class AllergyConflictError(Exception):
+    def __init__(self, conflicts: list[dict[str, str]]):
+        self.conflicts = conflicts
+        super().__init__(f"Allergy contraindication detected: {conflicts}")
 
 
 def _mpi_id_from_hash(id_hash: str) -> str:
     return f"MPI-{id_hash[:12].upper()}"
+
+
+def _ensure_patient_in_mpi(conn: sqlite3.Connection, legacy_patient_id: str, salt: str) -> str | None:
+    cw = conn.execute("SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id = ?", (legacy_patient_id,)).fetchone()
+    if cw:
+        return cw["mpi_id"]
+    leg = conn.execute("SELECT * FROM legacy_patients WHERE legacy_patient_id = ?", (legacy_patient_id,)).fetchone()
+    if not leg:
+        return None
+    d = dict(leg)
+    id_hash = salted_hash(d["synthetic_identity_key"], salt)
+    mpi_id = _mpi_id_from_hash(id_hash)
+    now = now_utc_iso()
+    created_utc = normalize_utc_timestamp(d["created_at"]) or now
+    home_addr = d.get("home_address", "")
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO mpi_patients
+        (mpi_id, identity_hash, canonical_name, birth_date, sex, created_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (mpi_id, id_hash, d["full_name"], d["birth_date"], d["sex"], created_utc),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO mpi_crosswalk
+        (legacy_patient_id, mpi_id, campus_code, source_status, mapped_at_utc)
+        VALUES (?, ?, ?, 'active', ?)
+        """,
+        (legacy_patient_id, mpi_id, d["campus_code"], now),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO patient_pii_vault
+        (mpi_id, phone_masked, national_id_masked, address_masked, phone_hash, national_id_hash, address_hash, phone_raw_enc, national_id_raw_enc, address_raw_enc, updated_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            mpi_id,
+            mask_phone(d["phone"]),
+            mask_national_id(d["national_id"]),
+            mask_address(home_addr),
+            salted_hash(d["phone"], salt),
+            salted_hash(d["national_id"], salt),
+            salted_hash(home_addr, salt) if home_addr else "",
+            obfuscate_vault_value(d["phone"], salt),
+            obfuscate_vault_value(d["national_id"], salt),
+            obfuscate_vault_value(home_addr, salt) if home_addr else "",
+            now,
+        ),
+    )
+    al_list, ok_a = parse_allergies(d.get("allergies_raw"))
+    if ok_a:
+        for al in al_list:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO patient_allergies
+                (mpi_id, encounter_id, substance, severity, reaction, recorded_at_utc)
+                VALUES (?, 'PATIENT_PROFILE', ?, ?, ?, ?)
+                """,
+                (mpi_id, al["substance"], al["severity"], al["reaction"], created_utc),
+            )
+    return mpi_id
 
 
 def upsert_patient_dual_write(conn: sqlite3.Connection, payload: dict[str, Any], salt: str | None = None) -> dict[str, Any]:
@@ -34,11 +104,13 @@ def upsert_patient_dual_write(conn: sqlite3.Connection, payload: dict[str, Any],
     lpid = payload["legacy_patient_id"]
     syn_key = payload["synthetic_identity_key"]
     campus = payload["campus_code"]
-    id_hash = salted_hash(syn_key, s)
-    mpi_id = _mpi_id_from_hash(id_hash)
+    home_addr = payload.get("home_address", "")
     created_utc = normalize_utc_timestamp(payload.get("created_at")) or now
     allergies_raw = payload.get("allergies_raw", "[]")
     allergies, _ = parse_allergies(allergies_raw)
+
+    id_hash = salted_hash(syn_key, s)
+    mpi_id = _mpi_id_from_hash(id_hash)
 
     with _WRITE_LOCK:
         conn.execute("BEGIN IMMEDIATE")
@@ -46,12 +118,12 @@ def upsert_patient_dual_write(conn: sqlite3.Connection, payload: dict[str, Any],
             conn.execute(
                 """
                 INSERT OR IGNORE INTO legacy_patients
-                (legacy_patient_id, synthetic_identity_key, campus_code, full_name, birth_date, sex, phone, national_id, allergies_raw, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (legacy_patient_id, synthetic_identity_key, campus_code, full_name, birth_date, sex, phone, national_id, home_address, allergies_raw, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     lpid, syn_key, campus, payload["full_name"], payload["birth_date"],
-                    payload["sex"], payload["phone"], payload["national_id"],
+                    payload["sex"], payload["phone"], payload["national_id"], home_addr,
                     allergies_raw if isinstance(allergies_raw, str) else json.dumps(allergies_raw, ensure_ascii=False),
                     created_utc,
                 ),
@@ -75,17 +147,20 @@ def upsert_patient_dual_write(conn: sqlite3.Connection, payload: dict[str, Any],
             conn.execute(
                 """
                 INSERT OR IGNORE INTO patient_pii_vault
-                (mpi_id, phone_masked, national_id_masked, phone_hash, national_id_hash, phone_raw_enc, national_id_raw_enc, updated_at_utc)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (mpi_id, phone_masked, national_id_masked, address_masked, phone_hash, national_id_hash, address_hash, phone_raw_enc, national_id_raw_enc, address_raw_enc, updated_at_utc)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mpi_id,
                     mask_phone(payload["phone"]),
                     mask_national_id(payload["national_id"]),
+                    mask_address(home_addr),
                     salted_hash(payload["phone"], s),
                     salted_hash(payload["national_id"], s),
+                    salted_hash(home_addr, s) if home_addr else "",
                     obfuscate_vault_value(payload["phone"], s),
                     obfuscate_vault_value(payload["national_id"], s),
+                    obfuscate_vault_value(home_addr, s) if home_addr else "",
                     now,
                 ),
             )
@@ -102,7 +177,6 @@ def upsert_patient_dual_write(conn: sqlite3.Connection, payload: dict[str, Any],
         except Exception:
             conn.rollback()
             raise
-
     return resolve_patient_v2(conn, mpi_id) or {}
 
 
@@ -111,9 +185,7 @@ def resolve_mpi_id(conn: sqlite3.Connection, id_or_mpi: str) -> str | None:
     if row:
         return row["mpi_id"]
     cw = conn.execute("SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id = ?", (id_or_mpi,)).fetchone()
-    if cw:
-        return cw["mpi_id"]
-    return None
+    return cw["mpi_id"] if cw else None
 
 
 def resolve_patient_v2(conn: sqlite3.Connection, id_or_mpi: str) -> dict[str, Any] | None:
@@ -124,7 +196,7 @@ def resolve_patient_v2(conn: sqlite3.Connection, id_or_mpi: str) -> dict[str, An
     if not pat:
         return None
     vault = conn.execute(
-        "SELECT phone_masked, national_id_masked, phone_hash, national_id_hash FROM patient_pii_vault WHERE mpi_id = ?",
+        "SELECT phone_masked, national_id_masked, address_masked, phone_hash, national_id_hash, address_hash FROM patient_pii_vault WHERE mpi_id = ?",
         (mpi_id,),
     ).fetchone()
     cws = conn.execute(
@@ -144,65 +216,55 @@ def resolve_patient_v2(conn: sqlite3.Connection, id_or_mpi: str) -> dict[str, An
         "created_at_utc": pat["created_at_utc"],
         "phone_masked": vault["phone_masked"] if vault else None,
         "national_id_masked": vault["national_id_masked"] if vault else None,
+        "address_masked": vault["address_masked"] if vault else None,
         "phone_hash": vault["phone_hash"] if vault else None,
         "national_id_hash": vault["national_id_hash"] if vault else None,
+        "address_hash": vault["address_hash"] if vault else None,
         "linked_legacy_ids": [dict(c) for c in cws],
         "allergies": [dict(a) for a in allergies],
     }
 
 
-def _get_campus_flag(conn: sqlite3.Connection, campus_code: str) -> dict[str, Any]:
-    row = conn.execute("SELECT * FROM campus_routing_flags WHERE campus_code = ?", (campus_code,)).fetchone()
-    if not row:
-        return {"campus_code": campus_code, "read_mode": "legacy", "dual_write_enabled": 1}
-    return dict(row)
-
-
-def _ensure_patient_in_mpi(conn: sqlite3.Connection, legacy_patient_id: str, salt: str) -> str | None:
-    cw = conn.execute("SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id = ?", (legacy_patient_id,)).fetchone()
-    if cw:
-        return cw["mpi_id"]
-    leg = conn.execute("SELECT * FROM legacy_patients WHERE legacy_patient_id = ?", (legacy_patient_id,)).fetchone()
-    if not leg:
-        return None
-    id_hash = salted_hash(leg["synthetic_identity_key"], salt)
-    mpi_id = _mpi_id_from_hash(id_hash)
-    now = now_utc_iso()
-    created_utc = normalize_utc_timestamp(leg["created_at"]) or now
+def _check_safety_and_audit(
+    conn: sqlite3.Connection,
+    mpi_id: str,
+    encounter_id: str,
+    actor_id: str,
+    orders: list[dict[str, str]],
+    new_allergies: list[dict[str, str]],
+    override_reason: str | None,
+    recorded_utc: str,
+) -> None:
+    if not orders:
+        return
+    existing_al = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT substance, severity, reaction FROM patient_allergies WHERE mpi_id = ?",
+            (mpi_id,),
+        ).fetchall()
+    ]
+    combined = existing_al + list(new_allergies)
+    conflicts = find_allergy_conflicts(orders, combined)
+    if not conflicts:
+        return
+    reason = (override_reason or "").strip()
+    if not reason:
+        raise AllergyConflictError(conflicts)
     conn.execute(
         """
-        INSERT OR IGNORE INTO mpi_patients
-        (mpi_id, identity_hash, canonical_name, birth_date, sex, created_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (mpi_id, id_hash, leg["full_name"], leg["birth_date"], leg["sex"], created_utc),
-    )
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO mpi_crosswalk
-        (legacy_patient_id, mpi_id, campus_code, source_status, mapped_at_utc)
-        VALUES (?, ?, ?, 'active', ?)
-        """,
-        (legacy_patient_id, mpi_id, leg["campus_code"], now),
-    )
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO patient_pii_vault
-        (mpi_id, phone_masked, national_id_masked, phone_hash, national_id_hash, phone_raw_enc, national_id_raw_enc, updated_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO clinical_audit_log
+        (actor_id, mpi_id, encounter_id, action, details_json, recorded_at_utc)
+        VALUES (?, ?, ?, 'ALLERGY_OVERRIDE', ?, ?)
         """,
         (
+            actor_id,
             mpi_id,
-            mask_phone(leg["phone"]),
-            mask_national_id(leg["national_id"]),
-            salted_hash(leg["phone"], salt),
-            salted_hash(leg["national_id"], salt),
-            obfuscate_vault_value(leg["phone"], salt),
-            obfuscate_vault_value(leg["national_id"], salt),
-            now,
+            encounter_id,
+            json.dumps({"override_reason": reason, "conflicts": conflicts}, ensure_ascii=False),
+            recorded_utc,
         ),
     )
-    return mpi_id
 
 
 def create_encounter_dual_write(conn: sqlite3.Connection, payload: dict[str, Any], salt: str | None = None) -> dict[str, Any]:
@@ -221,7 +283,6 @@ def create_encounter_dual_write(conn: sqlite3.Connection, payload: dict[str, Any
         raise ValueError("Invalid allergies or orders payload")
 
     with _WRITE_LOCK:
-        # Check idempotency key first
         if idem:
             ex = conn.execute("SELECT encounter_id FROM encounters_v2 WHERE idempotency_key = ?", (idem,)).fetchone()
             if ex:
@@ -233,7 +294,13 @@ def create_encounter_dual_write(conn: sqlite3.Connection, payload: dict[str, Any
             if not mpi_id:
                 raise LookupError(f"Patient {lpid} not found")
 
-            # Always mirror to legacy tables so rollback to legacy stays lossless
+            # Cross-campus allergy–medication safety check (raises 409 if no override_reason)
+            _check_safety_and_audit(
+                conn, mpi_id, eid, payload.get("editor_id", "system"),
+                orders, allergies, payload.get("override_reason"), admitted_utc,
+            )
+
+            # Mirror to legacy tables for lossless rollback
             conn.execute(
                 """
                 INSERT INTO legacy_encounters
@@ -291,7 +358,6 @@ def create_encounter_dual_write(conn: sqlite3.Connection, payload: dict[str, Any
         except Exception:
             conn.rollback()
             raise
-
     return get_encounter_v2(conn, eid) or {}
 
 
@@ -325,7 +391,6 @@ def update_encounter_dual_write(
                 conn.rollback()
                 return None
 
-            # Ensure v2 exists if encounter originated before migration
             if not v2 and leg:
                 mpi_id = _ensure_patient_in_mpi(conn, leg["legacy_patient_id"], s)
                 orig_ts = normalize_utc_timestamp(leg["admitted_at"]) or updated_utc
@@ -348,22 +413,29 @@ def update_encounter_dual_write(
                 )
                 v2 = conn.execute("SELECT * FROM encounters_v2 WHERE encounter_id = ?", (encounter_id,)).fetchone()
 
-            new_ver = int(v2["current_version"]) + 1
-            new_status = payload.get("status") or v2["status"]
             allergies_in = payload.get("allergies")
             orders_in = payload.get("orders")
-            allergies_json = (
-                json.dumps(parse_allergies(allergies_in)[0], ensure_ascii=False)
-                if allergies_in is not None
-                else (leg["allergies_json"] if leg else "[]")
-            )
-            orders_json = (
-                json.dumps(parse_orders(orders_in)[0], ensure_ascii=False)
-                if orders_in is not None
-                else (leg["orders_json"] if leg else "[]")
+            al_list: list[dict[str, str]] = []
+            od_list: list[dict[str, str]] = []
+            if allergies_in is not None:
+                al_list, ok_a = parse_allergies(allergies_in)
+                if not ok_a:
+                    raise ValueError("Invalid allergies payload")
+            if orders_in is not None:
+                od_list, ok_o = parse_orders(orders_in)
+                if not ok_o:
+                    raise ValueError("Invalid orders payload")
+
+            _check_safety_and_audit(
+                conn, v2["mpi_id"], encounter_id, payload.get("editor_id", "clinician"),
+                od_list, al_list, payload.get("override_reason"), updated_utc,
             )
 
-            # Append immutable version (NEVER overwrite prior rows)
+            new_ver = int(v2["current_version"]) + 1
+            new_status = payload.get("status") or v2["status"]
+            allergies_json = json.dumps(al_list, ensure_ascii=False) if allergies_in is not None else (leg["allergies_json"] if leg else "[]")
+            orders_json = json.dumps(od_list, ensure_ascii=False) if orders_in is not None else (leg["orders_json"] if leg else "[]")
+
             conn.execute(
                 """
                 INSERT INTO encounter_versions
@@ -378,42 +450,27 @@ def update_encounter_dual_write(
                 ),
             )
             conn.execute(
-                """
-                UPDATE encounters_v2
-                SET current_version = ?, status = ?, updated_at_utc = ?
-                WHERE encounter_id = ?
-                """,
+                "UPDATE encounters_v2 SET current_version = ?, status = ?, updated_at_utc = ? WHERE encounter_id = ?",
                 (new_ver, new_status, updated_utc, encounter_id),
             )
-
-            if allergies_in is not None:
-                al_list, ok_a = parse_allergies(allergies_in)
-                if not ok_a:
-                    raise ValueError("Invalid allergies payload")
-                for al in al_list:
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO patient_allergies
-                        (mpi_id, encounter_id, substance, severity, reaction, recorded_at_utc)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """,
-                        (v2["mpi_id"], encounter_id, al["substance"], al["severity"], al["reaction"], updated_utc),
-                    )
-            if orders_in is not None:
-                od_list, ok_o = parse_orders(orders_in)
-                if not ok_o:
-                    raise ValueError("Invalid orders payload")
-                for od in od_list:
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO clinical_orders
-                        (encounter_id, mpi_id, order_type, item_name, dose, status, ordered_at_utc)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (encounter_id, v2["mpi_id"], od["order_type"], od["item_name"], od["dose"], od["status"], updated_utc),
-                    )
-
-            # Mirror latest state back to legacy_encounters so rollback to legacy is lossless
+            for al in al_list:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO patient_allergies
+                    (mpi_id, encounter_id, substance, severity, reaction, recorded_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (v2["mpi_id"], encounter_id, al["substance"], al["severity"], al["reaction"], updated_utc),
+                )
+            for od in od_list:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO clinical_orders
+                    (encounter_id, mpi_id, order_type, item_name, dose, status, ordered_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (encounter_id, v2["mpi_id"], od["order_type"], od["item_name"], od["dose"], od["status"], updated_utc),
+                )
             if leg:
                 conn.execute(
                     """
@@ -431,7 +488,6 @@ def update_encounter_dual_write(
         except Exception:
             conn.rollback()
             raise
-
     return get_encounter_v2(conn, encounter_id)
 
 
@@ -442,10 +498,7 @@ def get_encounter_v2(conn: sqlite3.Connection, encounter_id: str) -> dict[str, A
     latest = conn.execute(
         """
         SELECT version_no, icd10_code, diagnosis_text, clinical_notes, recorded_at_utc, editor_id, change_reason
-        FROM encounter_versions
-        WHERE encounter_id = ?
-        ORDER BY version_no DESC
-        LIMIT 1
+        FROM encounter_versions WHERE encounter_id = ? ORDER BY version_no DESC LIMIT 1
         """,
         (encounter_id,),
     ).fetchone()
@@ -480,17 +533,17 @@ def get_encounter_v2(conn: sqlite3.Connection, encounter_id: str) -> dict[str, A
 
 
 def get_encounter_versions(conn: sqlite3.Connection, encounter_id: str) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        """
-        SELECT version_id, encounter_id, version_no, icd10_code, diagnosis_text, clinical_notes,
-               recorded_at_utc, editor_id, change_reason
-        FROM encounter_versions
-        WHERE encounter_id = ?
-        ORDER BY version_no ASC
-        """,
-        (encounter_id,),
-    ).fetchall()
-    return [dict(r) for r in rows]
+    return [
+        dict(r)
+        for r in conn.execute(
+            """
+            SELECT version_id, encounter_id, version_no, icd10_code, diagnosis_text, clinical_notes,
+                   recorded_at_utc, editor_id, change_reason
+            FROM encounter_versions WHERE encounter_id = ? ORDER BY version_no ASC
+            """,
+            (encounter_id,),
+        ).fetchall()
+    ]
 
 
 def clinical_summary_deidentified(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -511,9 +564,7 @@ def clinical_summary_deidentified(conn: sqlite3.Connection) -> dict[str, Any]:
             SELECT ev.icd10_code, COUNT(*) AS count
             FROM encounters_v2 e
             JOIN encounter_versions ev ON ev.encounter_id = e.encounter_id AND ev.version_no = e.current_version
-            GROUP BY ev.icd10_code
-            ORDER BY count DESC, ev.icd10_code ASC
-            LIMIT 15
+            GROUP BY ev.icd10_code ORDER BY count DESC, ev.icd10_code ASC LIMIT 15
             """
         ).fetchall()
     ]
@@ -521,14 +572,12 @@ def clinical_summary_deidentified(conn: sqlite3.Connection) -> dict[str, Any]:
         dict(r)
         for r in conn.execute(
             """
-            SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked,
+            SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,
                    COUNT(e.encounter_id) AS encounter_count
             FROM mpi_patients p
             LEFT JOIN patient_pii_vault v ON v.mpi_id = p.mpi_id
             LEFT JOIN encounters_v2 e ON e.mpi_id = p.mpi_id
-            GROUP BY p.mpi_id
-            ORDER BY p.mpi_id
-            LIMIT 100
+            GROUP BY p.mpi_id ORDER BY p.mpi_id LIMIT 100
             """
         ).fetchall()
     ]
@@ -541,6 +590,46 @@ def clinical_summary_deidentified(conn: sqlite3.Connection) -> dict[str, Any]:
         "by_campus": by_campus,
         "top_diagnoses": top_dx,
         "patients": patients,
+    }
+
+
+def export_campus_audit_deidentified(conn: sqlite3.Connection, campus_code: str, limit: int = 100) -> dict[str, Any]:
+    campus = campus_code.upper()
+    rows = conn.execute(
+        """
+        SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,
+               e.encounter_id, ev.icd10_code, e.admitted_at_utc
+        FROM encounters_v2 e
+        JOIN mpi_patients p ON p.mpi_id = e.mpi_id
+        LEFT JOIN patient_pii_vault v ON v.mpi_id = p.mpi_id
+        JOIN encounter_versions ev ON ev.encounter_id = e.encounter_id AND ev.version_no = e.current_version
+        WHERE e.campus_code = ?
+        ORDER BY e.encounter_id LIMIT ?
+        """,
+        (campus, limit),
+    ).fetchall()
+    return {
+        "source": "v2_deidentified_audit_export",
+        "campus_code": campus,
+        "records": [dict(r) for r in rows],
+    }
+
+
+def get_billing_summary_v2(conn: sqlite3.Connection) -> dict[str, Any]:
+    total_cnt, total_cents = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(amount_cents), 0) FROM billing_claims_v2"
+    ).fetchone()
+    by_campus = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT campus_code, COUNT(*) AS claim_count, COALESCE(SUM(amount_cents), 0) AS total_cents FROM billing_claims_v2 GROUP BY campus_code ORDER BY campus_code"
+        ).fetchall()
+    ]
+    return {
+        "source": "v2_integer_cents",
+        "claim_count": total_cnt,
+        "total_cents": total_cents,
+        "by_campus": by_campus,
     }
 
 
@@ -567,4 +656,5 @@ def set_routing_flag(conn: sqlite3.Connection, campus_code: str, read_mode: str,
         (campus, read_mode, 1 if dual_write_enabled else 0, now),
     )
     conn.commit()
-    return _get_campus_flag(conn, campus)
+    row = conn.execute("SELECT * FROM campus_routing_flags WHERE campus_code = ?", (campus,)).fetchone()
+    return dict(row)

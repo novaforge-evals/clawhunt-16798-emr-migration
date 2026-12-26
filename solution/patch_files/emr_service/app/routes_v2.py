@@ -1,11 +1,11 @@
-"""Normalized /api/v2 routes including immutable version history and per-campus routing controls."""
+"""Normalized /api/v2 routes with immutable versions, allergy safety, de-identified exports, billing summary & routing."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .db import get_connection
 from . import migration_repo
+from .db import get_connection
 from .models import LegacyEncounterCreate, LegacyEncounterUpdate
 
 router = APIRouter(prefix="/api/v2", tags=["emr-v2"])
@@ -59,6 +59,8 @@ def create_encounter_v2(body: LegacyEncounterCreate):
     conn = get_connection()
     try:
         return migration_repo.create_encounter_dual_write(conn, body.model_dump())
+    except migration_repo.AllergyConflictError as e:
+        raise HTTPException(status_code=409, detail={"error": "allergy_contraindication", "conflicts": e.conflicts})
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
@@ -75,6 +77,8 @@ def update_encounter_v2(encounter_id: str, body: LegacyEncounterUpdate):
         if not enc:
             raise HTTPException(status_code=404, detail="Encounter not found")
         return enc
+    except migration_repo.AllergyConflictError as e:
+        raise HTTPException(status_code=409, detail={"error": "allergy_contraindication", "conflicts": e.conflicts})
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     finally:
@@ -86,6 +90,24 @@ def read_summary_v2():
     conn = get_connection()
     try:
         return migration_repo.clinical_summary_deidentified(conn)
+    finally:
+        conn.close()
+
+
+@router.get("/exports/campus-audit")
+def export_campus_audit_v2(campus: str = Query("NORTH", pattern="^(NORTH|SOUTH|EAST|north|south|east)$")):
+    conn = get_connection()
+    try:
+        return migration_repo.export_campus_audit_deidentified(conn, campus)
+    finally:
+        conn.close()
+
+
+@router.get("/billing/summary")
+def read_billing_summary_v2():
+    conn = get_connection()
+    try:
+        return migration_repo.get_billing_summary_v2(conn)
     finally:
         conn.close()
 

@@ -1,8 +1,8 @@
 services:
   emr-api:
     build:
-      context: ..
-      dockerfile: environment/Dockerfile
+      context: .
+      dockerfile: Dockerfile
     container_name: clawhunt-p16798-emr
     environment:
       - EMR_DB_PATH=/app/data/emr.db
@@ -14,6 +14,5 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-    read_only: false
     tmpfs:
       - /tmp

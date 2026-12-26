@@ -1,4 +1,4 @@
-"""Mutation testing harness: injects 14 real semantic faults into isolated solution copies and verifies tests catch them."""
+"""Mutation testing harness: injects 18 real semantic faults into isolated solution copies and verifies every one is killed."""
 from __future__ import annotations
 
 import argparse
@@ -19,37 +19,37 @@ MUTANTS: list[dict] = [
     {
         "id": "M01_overwrite_version_no",
         "file": "emr_service/app/migration_repo.py",
-        "target": "new_ver = int(v2[\"current_version\"]) + 1",
-        "replacement": "new_ver = int(v2[\"current_version\"])",
-        "desc": "Break immutable version chain by reusing current_version (collision/overwrite)",
+        "target": 'new_ver = int(v2["current_version"]) + 1',
+        "replacement": 'new_ver = int(v2["current_version"])',
+        "desc": "Break immutable version chain by reusing current_version",
     },
     {
         "id": "M02_break_mpi_dedup",
         "file": "scripts/backfill_v2.py",
         "target": 'id_hash = salted_hash(d["synthetic_identity_key"], salt)',
         "replacement": 'id_hash = salted_hash(d["legacy_patient_id"], salt)',
-        "desc": "Skip cross-campus MPI deduplication by hashing legacy_patient_id instead of synthetic_identity_key",
+        "desc": "Skip cross-campus MPI deduplication",
     },
     {
         "id": "M03_silent_drop_orphan_attachment",
         "file": "scripts/backfill_v2.py",
         "target": '_quarantine(conn, "legacy_attachments", aid, "ORPHAN_ATTACHMENT", d)',
         "replacement": "pass",
-        "desc": "Silently drop orphan attachments instead of quarantining them",
+        "desc": "Silently drop orphan attachments",
     },
     {
         "id": "M04_silent_drop_invalid_encounter",
         "file": "scripts/backfill_v2.py",
         "target": '_quarantine(conn, "legacy_encounters", eid, "INVALID_ICD10", d)',
         "replacement": "pass",
-        "desc": "Silently drop invalid ICD-10 encounters instead of quarantining them",
+        "desc": "Silently drop invalid ICD-10 encounters",
     },
     {
         "id": "M05_leak_plaintext_phone_summary",
         "file": "emr_service/app/migration_repo.py",
-        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked,",
-        "replacement": "SELECT p.mpi_id, p.canonical_name, (SELECT lp.phone FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS phone_masked, v.national_id_masked,",
-        "desc": "Leak raw plaintext phone inside de-identified clinical summary endpoint",
+        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,",
+        "replacement": "SELECT p.mpi_id, p.canonical_name, (SELECT lp.phone FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS phone_masked, v.national_id_masked, v.address_masked,",
+        "desc": "Leak raw plaintext phone in clinical summary",
     },
     {
         "id": "M06_skip_phone_masking_in_vault",
@@ -61,9 +61,9 @@ MUTANTS: list[dict] = [
     {
         "id": "M07_break_checkpoint_resume",
         "file": "scripts/backfill_v2.py",
-        "target": "if not resume:\n        return \"\", 0, 0, 0",
-        "replacement": "return \"\", 0, 0, 0\n    if False:\n        return \"\", 0, 0, 0",
-        "desc": "Disable checkpoint resumption so --resume starts over from empty cursor",
+        "target": 'if not resume:\n        return "", 0, 0, 0',
+        "replacement": 'return "", 0, 0, 0\n    if False:\n        return "", 0, 0, 0',
+        "desc": "Disable checkpoint resumption so --resume starts over",
     },
     {
         "id": "M08_disable_create_idempotency",
@@ -82,23 +82,23 @@ MUTANTS: list[dict] = [
     {
         "id": "M10_skip_icd10_shorthand_alias",
         "file": "emr_service/app/normalizers.py",
-        "target": 'if cleaned in ICD10_ALIASES:\n        return ICD10_ALIASES[cleaned]',
-        "replacement": 'if False and cleaned in ICD10_ALIASES:\n        return ICD10_ALIASES[cleaned]',
+        "target": "if cleaned in ICD10_ALIASES:\n        return ICD10_ALIASES[cleaned]",
+        "replacement": "if False and cleaned in ICD10_ALIASES:\n        return ICD10_ALIASES[cleaned]",
         "desc": "Skip shorthand ICD-10 normalization (DM2/HTN)",
     },
     {
         "id": "M11_break_lossless_rollback_mirror",
         "file": "emr_service/app/migration_repo.py",
-        "target": "# Always mirror to legacy tables so rollback to legacy stays lossless\n            conn.execute(",
-        "replacement": "# Broken rollback: skip mirroring to legacy table\n            if False: conn.execute(",
-        "desc": "Skip mirroring v2 encounter writes back to legacy_encounters (breaks lossless rollback)",
+        "target": "# Mirror to legacy tables for lossless rollback\n            conn.execute(",
+        "replacement": "# Broken rollback\n            if False: conn.execute(",
+        "desc": "Skip mirroring v2 encounter writes back to legacy_encounters",
     },
     {
         "id": "M12_break_allergy_semicolon_parsing",
         "file": "emr_service/app/normalizers.py",
         "target": 'for chunk in s.split(";"):',
-        "replacement": 'for chunk in [s]:',
-        "desc": "Do not split semicolon-delimited allergies",
+        "replacement": "for chunk in [s]:",
+        "desc": "Fail to split semicolon-delimited allergies",
     },
     {
         "id": "M13_hardcode_shadow_verify_pass",
@@ -114,6 +114,34 @@ MUTANTS: list[dict] = [
         "replacement": 'return dt.strftime("%Y-%m-%d %H:%M:%S")',
         "desc": "Emit non-ISO-8601-Z timestamps",
     },
+    {
+        "id": "M15_false_merge_near_match_mpi",
+        "file": "scripts/backfill_v2.py",
+        "target": 'id_hash = salted_hash(d["synthetic_identity_key"], salt)',
+        "replacement": 'id_hash = salted_hash(f"{d[\'full_name\']}:{d[\'birth_date\']}", salt)',
+        "desc": "Falsely merge distinct patients sharing name + birth_date (MPI over-merging)",
+    },
+    {
+        "id": "M16_bypass_cross_campus_allergy_block",
+        "file": "emr_service/app/safety.py",
+        "target": "if med_l == al_l or med_l in matched_class or any(tok in med_l for tok in matched_class):",
+        "replacement": "if False:",
+        "desc": "Bypass cross-campus allergy-medication contraindication 409 block",
+    },
+    {
+        "id": "M17_billing_float_truncation_drift",
+        "file": "emr_service/app/normalizers.py",
+        "target": 'return int((dec * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))',
+        "replacement": "return int(float(dec) * 100)",
+        "desc": "Replace Decimal exact cents with lossy binary float truncation",
+    },
+    {
+        "id": "M18_leak_home_address_in_export",
+        "file": "emr_service/app/migration_repo.py",
+        "target": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, v.address_masked,",
+        "replacement": "SELECT p.mpi_id, p.canonical_name, v.phone_masked, v.national_id_masked, (SELECT lp.home_address FROM legacy_patients lp JOIN mpi_crosswalk mc ON mc.legacy_patient_id=lp.legacy_patient_id WHERE mc.mpi_id=p.mpi_id LIMIT 1) AS address_masked,",
+        "desc": "Leak raw plaintext home_address in /exports/campus-audit",
+    },
 ]
 
 
@@ -125,34 +153,31 @@ def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
         with tempfile.TemporaryDirectory(prefix=f"mut_{m['id']}_") as td:
             ws = Path(td) / "workspace"
             shutil.copytree(ROOT_DIR / "workspace", ws)
-            # Apply clean solution patch first
             shutil.copytree(SOLUTION_PATCH / "emr_service", ws / "emr_service", dirs_exist_ok=True)
             shutil.copytree(SOLUTION_PATCH / "scripts", ws / "scripts", dirs_exist_ok=True)
 
             fpath = ws / m["file"]
             src = fpath.read_text(encoding="utf-8")
-            assert m["target"] in src, f"Mutant {m['id']} target snippet not found in {m['file']}"
-            mutated = src.replace(m["target"], m["replacement"], 1)
-            fpath.write_text(mutated, encoding="utf-8")
+            assert m["target"] in src, f"Mutant {m['id']} target not found in {m['file']}"
+            fpath.write_text(src.replace(m["target"], m["replacement"], 1), encoding="utf-8")
 
             env = dict(os.environ)
             env["EMR_TARGET_WORKSPACE"] = str(ws)
             mt0 = time.time()
             proc = subprocess.run(
                 [sys.executable, "-m", "pytest", str(TESTS_FILE), "-q", "--tb=no", "-x"],
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=90,
+                env=env, capture_output=True, text=True, timeout=90,
             )
             dur = round(time.time() - mt0, 2)
             is_killed = proc.returncode != 0
             if is_killed:
                 killed += 1
-            first_fail = next(
+            raw_fail = next(
                 (ln.strip() for ln in (proc.stdout + proc.stderr).splitlines() if ln.startswith("FAILED")),
                 "exit!=0" if is_killed else "SURVIVED",
             )
+            # Strip absolute paths from caught_by for clean portability
+            caught_clean = raw_fail.split("tests/test_outputs.py::")[-1] if "tests/test_outputs.py::" in raw_fail else raw_fail
             results.append({
                 "id": m["id"],
                 "file": m["file"],
@@ -160,9 +185,9 @@ def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
                 "killed": is_killed,
                 "exit_code": proc.returncode,
                 "duration_sec": dur,
-                "caught_by": first_fail,
+                "caught_by": caught_clean,
             })
-            print(f"  [{'KILLED' if is_killed else 'SURVIVED'}] {m['id']:<38s} ({dur:.2f}s) | {first_fail[:80]}")
+            print(f"  [{'KILLED' if is_killed else 'SURVIVED'}] {m['id']:<40s} ({dur:.2f}s) | {caught_clean[:60]}")
 
     total = len(MUTANTS)
     kill_rate = round(killed / total, 4) if total else 0.0
@@ -179,7 +204,7 @@ def run_mutants(out_json: Path, out_md: Path | None = None) -> dict:
 
     if out_md:
         lines = [
-            "# Mutation Testing Report — ClawHunt #16798 EMR Migration",
+            "# Mutation Testing Report — ClawHunt `#16798` EMR Migration (18 Mutants)",
             "",
             f"- **Total Mutants:** {total}",
             f"- **Killed:** {killed}",

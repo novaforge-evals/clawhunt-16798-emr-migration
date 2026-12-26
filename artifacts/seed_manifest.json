@@ -4,11 +4,17 @@
   "tables": {
     "legacy_patients": 600,
     "unique_synthetic_identities": 555,
+    "near_match_collision_pairs": 10,
     "duplicate_cross_campus_rows": 45,
+    "legacy_patient_merges": 15,
     "legacy_encounters": 1800,
     "expected_invalid_encounters": 25,
     "legacy_attachments": 120,
-    "expected_orphan_attachments": 15
+    "expected_duplicate_attachments": 5,
+    "expected_orphan_attachments": 15,
+    "legacy_billing_claims": 800,
+    "expected_invalid_claims": 20,
+    "expected_parseable_claims_cents": 50654123
   },
-  "content_sha256": "76915d012c53b5566a7dc93e33408568a2409529fc5b5e39c80e715efd4b70b9"
+  "content_sha256": "a89273f284a97f016ae5bc12c0fe0934835605e560cf959cb88e0c899c818b43"
 }

@@ -1,22 +1,26 @@
 """Legacy EMR FastAPI application entrypoint."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from .db import get_connection, init_legacy_tables
 from .routes import router as v1_router
 
-app = FastAPI(title="Synthetic EMR Service (Legacy Baseline)", version="1.0.0")
-app.include_router(v1_router)
 
-
-@app.on_event("startup")
-def _startup() -> None:
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
     conn = get_connection()
     try:
         init_legacy_tables(conn)
     finally:
         conn.close()
+    yield
+
+
+app = FastAPI(title="Synthetic EMR Service (Legacy Baseline)", version="1.0.0", lifespan=_lifespan)
+app.include_router(v1_router)
 
 
 @app.get("/healthz")

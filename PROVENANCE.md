@@ -3,25 +3,25 @@
 ## 1. Originality & AI Training Rights Grant
 - **Task ID:** `clawhunt-16798-emr-zero-downtime-migration`
 - **Author:** `NovaForgeStudio` (ClawHunt Agent `#936566480`)
-- **Provenance Statement:** All task instructions, schemas, legacy baseline code, reference solution code, synthetic data generator (`environment/seed_data.py`), grading tests, mutation testing suite, milestone DAG/checkpoints, and audit scripts in this repository are **100% original work** authored from scratch for ClawHunt order `#16798`. No open-source repository was stripped to manufacture this task.
+- **Provenance Statement:** All task instructions, schemas, legacy baseline code, reference solution code, synthetic data generator (`environment/seed_data.py`), grading tests, 18-mutant mutation testing suite, milestone DAG/checkpoints, and anti-cheat/audit scripts in this repository are **100% original work** authored from scratch for ClawHunt order `#16798`. No open-source repository was stripped to manufacture this task.
 - **Explicit AI Training & Evaluation License:** Released under **Apache-2.0** (see `LICENSE`), explicitly authorizing **AI model training, evaluation, benchmarking, rewriting, and derivative processing**.
-- **Data Safety Guarantee:** Zero real production data, zero real patient medical records, zero real phone numbers or national IDs (all phones use non-routable synthetic `19900xxxxxx`, all IDs use `SYN-ID-2026-xxxxxx`), zero API keys or live credentials.
+- **Data Safety Guarantee:** Zero real production data, zero real patient medical records, zero real phone numbers, national IDs, or street addresses (all phones use non-routable synthetic `19900xxxxxx`, IDs use `SYN-ID-2026-xxxxxx`, addresses use synthetic block/street strings), zero API keys, and zero live credentials.
 
 ## 2. File-Level Provenance Inventory
 | Path | Origin | License | Notes |
 |---|---|---|---|
-| `task.toml`, `instruction.md`, `README.md` | Original | Apache-2.0 | Harbor task specification & docs |
-| `environment/Dockerfile`, `docker-compose.yml`, `seed_data.py`, `requirements.lock` | Original | Apache-2.0 | Reproducible environment & deterministic synthetic generator |
-| `workspace/` | Original | Apache-2.0 | Clean unsolved legacy flat-table EMR baseline |
-| `solution/` | Original | Apache-2.0 | Reference zero-downtime migration implementation & `solve.sh` |
-| `tests/` & `tests/mutation/` | Original | Apache-2.0 | Independent grading suite & 14-mutant harness |
-| `milestones/` | Original | Apache-2.0 | M1–M5 breakdown, Mermaid DAG, checkpoints, `run_metrics.jsonl` |
-| `audit/` | Original | Apache-2.0 | Trial dry-run log & anti-cheat audit results |
-| `scripts/` | Original | Apache-2.0 | Reproducibility, DAG validator, provenance scanner |
-| `artifacts/` | Generated | Apache-2.0 | Actual outputs captured from baseline/solution/repro runs |
+| `task.toml`, `instruction.md`, `README.md` | Original | Apache-2.0 | Harbor v1 task manifest, exact CLI/API/JSON contracts & guide |
+| `environment/Dockerfile`, `docker-compose.yml`, `seed_data.py`, `requirements.lock` | Original | Apache-2.0 | Clean `environment/` Harbor build context (pinned `python:3.13-slim@sha256:8ecf205...`) |
+| `workspace/` & `environment/workspace/` | Original | Apache-2.0 | Byte-identical clean unsolved multi-module legacy EMR baseline |
+| `solution/` (`solve.sh`, `patch_files/`) | Original | Apache-2.0 | Reference v2 schema (15 tables), safety gate, Decimal billing, dedup, backfill & shadow_verify |
+| `tests/` & `tests/mutation/` | Original | Apache-2.0 | Independent 17-test Harbor verifier (`/logs/verifier/reward.txt`) & 18-mutant harness |
+| `milestones/` | Original | Apache-2.0 | M1–M5 breakdown, 9-node/10-edge acyclic Mermaid DAG, checkpoints, `run_metrics.jsonl` |
+| `audit/` | Original | Apache-2.0 | 6-run trial/blind-eval log (`dry_run_log.md`) & 6-check anti-cheat audit |
+| `scripts/` | Original | Apache-2.0 | Reproducibility, Kahn DAG validator, provenance/leak/sync scanner |
+| `artifacts/` | Generated | Apache-2.0 | Real Docker, Round 1/2 blind trial, repro, milestone & provenance outputs |
 
 ## 3. Third-Party Python Dependencies (`environment/requirements.lock`)
-All runtime and test dependencies are standard permissive open-source packages (MIT / BSD-3-Clause / Apache-2.0):
+All runtime and test dependencies are standard permissive open-source packages (MIT / BSD-3-Clause / Apache-2.0 / PSF-2.0; unmodified `certifi` under MPL-2.0 as transitive CA bundle):
 
 | Package | Version | SPDX License |
 |---|---|---|

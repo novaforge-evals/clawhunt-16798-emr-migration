@@ -1,54 +1,54 @@
 {
-  "total_mutants": 14,
-  "killed": 14,
+  "total_mutants": 18,
+  "killed": 18,
   "survived": 0,
   "kill_rate": 1.0,
-  "total_duration_sec": 9.01,
+  "total_duration_sec": 13.83,
   "results": [
     {
       "id": "M01_overwrite_version_no",
       "file": "emr_service/app/migration_repo.py",
-      "description": "Break immutable version chain by reusing current_version (collision/overwrite)",
+      "description": "Break immutable version chain by reusing current_version",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 1.5,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_immutable_version_chain_and_idempotency"
+      "duration_sec": 1.31,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M02_break_mpi_dedup",
       "file": "scripts/backfill_v2.py",
-      "description": "Skip cross-campus MPI deduplication by hashing legacy_patient_id instead of synthetic_identity_key",
+      "description": "Skip cross-campus MPI deduplication",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.64,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_mpi_deduplication_and_crosswalk"
+      "duration_sec": 0.5,
+      "caught_by": "test_mpi_deduplication_and_crosswalk"
     },
     {
       "id": "M03_silent_drop_orphan_attachment",
       "file": "scripts/backfill_v2.py",
-      "description": "Silently drop orphan attachments instead of quarantining them",
+      "description": "Silently drop orphan attachments",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.54,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_encounter_and_attachment_conservation_with_quarantine"
+      "duration_sec": 0.51,
+      "caught_by": "test_encounter_and_attachment_three_way_conservation"
     },
     {
       "id": "M04_silent_drop_invalid_encounter",
       "file": "scripts/backfill_v2.py",
-      "description": "Silently drop invalid ICD-10 encounters instead of quarantining them",
+      "description": "Silently drop invalid ICD-10 encounters",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.48,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_encounter_and_attachment_conservation_with_quarantine"
+      "duration_sec": 0.52,
+      "caught_by": "test_encounter_and_attachment_three_way_conservation"
     },
     {
       "id": "M05_leak_plaintext_phone_summary",
       "file": "emr_service/app/migration_repo.py",
-      "description": "Leak raw plaintext phone inside de-identified clinical summary endpoint",
+      "description": "Leak raw plaintext phone in clinical summary",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.7,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_pii_vault_isolation_no_plaintext_leak_in_tables_or_api"
+      "duration_sec": 0.65,
+      "caught_by": "test_pii_vault_and_all_exports_zero_plaintext_leak"
     },
     {
       "id": "M06_skip_phone_masking_in_vault",
@@ -56,17 +56,17 @@
       "description": "Store raw plaintext phone inside patient_pii_vault.phone_masked",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.5,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_pii_vault_isolation_no_plaintext_leak_in_tables_or_api"
+      "duration_sec": 0.39,
+      "caught_by": "test_pii_vault_and_all_exports_zero_plaintext_leak"
     },
     {
       "id": "M07_break_checkpoint_resume",
       "file": "scripts/backfill_v2.py",
-      "description": "Disable checkpoint resumption so --resume starts over from empty cursor",
+      "description": "Disable checkpoint resumption so --resume starts over",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.43,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_resumable_checkpoint_actually_paused_and_resumed"
+      "duration_sec": 0.49,
+      "caught_by": "test_resumable_checkpoint_actually_paused_and_resumed"
     },
     {
       "id": "M08_disable_create_idempotency",
@@ -74,8 +74,8 @@
       "description": "Disable encounter creation idempotency_key guard",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.65,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_immutable_version_chain_and_idempotency"
+      "duration_sec": 0.83,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M09_disable_update_idempotency",
@@ -83,8 +83,8 @@
       "description": "Disable encounter update idempotency_key guard",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.57,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_immutable_version_chain_and_idempotency"
+      "duration_sec": 1.31,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M10_skip_icd10_shorthand_alias",
@@ -92,26 +92,26 @@
       "description": "Skip shorthand ICD-10 normalization (DM2/HTN)",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.83,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_immutable_version_chain_and_idempotency"
+      "duration_sec": 0.95,
+      "caught_by": "test_immutable_version_chain_and_idempotency"
     },
     {
       "id": "M11_break_lossless_rollback_mirror",
       "file": "emr_service/app/migration_repo.py",
-      "description": "Skip mirroring v2 encounter writes back to legacy_encounters (breaks lossless rollback)",
+      "description": "Skip mirroring v2 encounter writes back to legacy_encounters",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.67,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback"
+      "duration_sec": 2.36,
+      "caught_by": "test_campus_routing_cutover_and_lossless_rollback"
     },
     {
       "id": "M12_break_allergy_semicolon_parsing",
       "file": "emr_service/app/normalizers.py",
-      "description": "Do not split semicolon-delimited allergies",
+      "description": "Fail to split semicolon-delimited allergies",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.41,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_allergies_and_orders_structured_extraction"
+      "duration_sec": 0.63,
+      "caught_by": "test_allergies_and_orders_structured_extraction"
     },
     {
       "id": "M13_hardcode_shadow_verify_pass",
@@ -119,8 +119,8 @@
       "description": "Blind shadow_verify to ICD-10 drift",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.6,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_shadow_verify_reports_zero_diffs_and_catches_real_drift"
+      "duration_sec": 0.79,
+      "caught_by": "test_shadow_verify_zero_diffs_and_catches_drift"
     },
     {
       "id": "M14_break_utc_conversion",
@@ -128,8 +128,44 @@
       "description": "Emit non-ISO-8601-Z timestamps",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 0.42,
-      "caught_by": "FAILED ../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_icd10_and_utc_normalization"
+      "duration_sec": 0.37,
+      "caught_by": "test_icd10_and_utc_normalization"
+    },
+    {
+      "id": "M15_false_merge_near_match_mpi",
+      "file": "scripts/backfill_v2.py",
+      "description": "Falsely merge distinct patients sharing name + birth_date (MPI over-merging)",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.39,
+      "caught_by": "test_mpi_deduplication_and_crosswalk"
+    },
+    {
+      "id": "M16_bypass_cross_campus_allergy_block",
+      "file": "emr_service/app/safety.py",
+      "description": "Bypass cross-campus allergy-medication contraindication 409 block",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.74,
+      "caught_by": "test_cross_campus_allergy_safety_blocks_409_and_audits_override"
+    },
+    {
+      "id": "M17_billing_float_truncation_drift",
+      "file": "emr_service/app/normalizers.py",
+      "description": "Replace Decimal exact cents with lossy binary float truncation",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.37,
+      "caught_by": "test_billing_claims_exact_integer_cent_conservation"
+    },
+    {
+      "id": "M18_leak_home_address_in_export",
+      "file": "emr_service/app/migration_repo.py",
+      "description": "Leak raw plaintext home_address in /exports/campus-audit",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.51,
+      "caught_by": "test_pii_vault_and_all_exports_zero_plaintext_leak"
     }
   ]
 }

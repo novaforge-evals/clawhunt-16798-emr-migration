@@ -53,10 +53,13 @@ def validate(mdir: Path) -> dict:
     assert metrics_file.exists(), "Missing run_metrics.jsonl"
     records = [json.loads(ln) for ln in metrics_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(records) >= 5, f"Expected >=5 milestone metric records, got {len(records)}"
-    required_keys = {"milestone", "started_at_utc", "finished_at_utc", "duration_sec", "wait_sec", "estimated_tokens", "status"}
+    required_keys = {"milestone", "started_at_utc", "finished_at_utc", "duration_sec", "wait_sec", "status"}
     for rec in records:
         missing = required_keys - set(rec.keys())
         assert not missing, f"Metric record missing keys {missing}: {rec}"
+        assert ("observed_billing_tokens" in rec) or ("estimated_tokens" in rec), (
+            f"Metric record missing token telemetry field: {rec}"
+        )
         assert rec["status"] == "PASSED", f"Milestone did not pass: {rec}"
 
     return {

@@ -1,21 +1,19 @@
-"""Checkpoint M2: verify MPI dedup, PII vault isolation, and immutable version chain."""
-import os, sqlite3, sys
+"""Checkpoint M2: verify MPI precision/recall and 3-field PII vault isolation."""
+import sqlite3, sys
 from pathlib import Path
 
-ws = Path(sys.argv[1])
-db = Path(sys.argv[2])
-os.environ["EMR_DB_PATH"] = str(db)
-sys.path.insert(0, str(ws))
-from fastapi.testclient import TestClient
-from emr_service.app.main import app
-
-client = TestClient(app)
+db = Path(sys.argv[2] if len(sys.argv) > 2 else sys.argv[1])
 conn = sqlite3.connect(str(db))
-raw_phones = {r[0] for r in conn.execute("SELECT phone FROM legacy_patients").fetchall()}
-v_cnt = conn.execute("SELECT COUNT(*) FROM patient_pii_vault").fetchone()[0]
-bad_vault = conn.execute("SELECT COUNT(*) FROM patient_pii_vault").fetchone()[0]
-phones_masked = [r[0] for r in conn.execute("SELECT phone_masked FROM patient_pii_vault").fetchall()]
+distinct_syn = conn.execute("SELECT COUNT(DISTINCT synthetic_identity_key) FROM legacy_patients").fetchone()[0]
+mpi_cnt = conn.execute("SELECT COUNT(*) FROM mpi_patients").fetchone()[0]
+raw_pii = conn.execute("SELECT phone, national_id, home_address FROM legacy_patients").fetchall()
+raw_p = {r[0] for r in raw_pii if r[0]}
+raw_n = {r[1] for r in raw_pii if r[1]}
+raw_a = {r[2] for r in raw_pii if r[2]}
+vault = conn.execute("SELECT phone_masked, national_id_masked, address_masked FROM patient_pii_vault").fetchall()
 conn.close()
-assert v_cnt > 0, "M2 failed: vault empty"
-assert all(p not in raw_phones for p in phones_masked), "M2 failed: plaintext phone in vault"
-print(f"M2 CHECKPOINT PASSED: {v_cnt} vault entries verified with zero plaintext exposure.")
+assert mpi_cnt == distinct_syn, f"M2 failed: MPI count {mpi_cnt} != distinct {distinct_syn}"
+assert len(vault) == mpi_cnt
+for pm, nm, am in vault:
+    assert pm not in raw_p and nm not in raw_n and (not am or am not in raw_a), "M2 failed: plaintext PII leaked"
+print(f"M2 CHECKPOINT PASSED: {mpi_cnt} unique MPIs (0 false merges), 3-field PII vault clean.")

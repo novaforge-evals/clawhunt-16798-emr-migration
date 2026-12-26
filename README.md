@@ -1,84 +1,98 @@
 # Harbor Task: EMR Zero-Downtime Migration (`clawhunt-16798`)
 
-An Ultra Long Horizon **Harbor-format** backend engineering benchmark task simulating a zero-downtime migration of a multi-campus synthetic Electronic Medical Record (EMR) system from legacy flat tables to a normalized, versioned, de-identified v2 model.
+An Ultra Long Horizon **Harbor-format** backend engineering benchmark task simulating a zero-downtime migration of a multi-campus synthetic Electronic Medical Record (EMR) system from 5 legacy flat tables to a normalized, versioned, clinically safe, financially conserved, and de-identified 15-table v2 model.
 
 - **Task Type:** Large-Scale Migration & Upgrade (`B4 大规模迁移与升级`)
 - **Domain:** Healthcare EMR (`医疗 EMR`, 100% synthetic data)
 - **Difficulty:** Hard (`困难`)
+- **Pinned Base Image:** `python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f`
+- **Harbor Build Context:** `environment/` (clean agent image; **never** copies `solution/` or `tests/`)
+- **Verifier Reward Output:** `/logs/verifier/reward.txt` (`1.0` = pass, `0.0` = fail)
 - **License:** Apache-2.0 + Explicit AI Training/Evaluation/Modification Grant (`LICENSE`, `PROVENANCE.md`)
+
+## Key Engineering Requirements
+- **5 Legacy Source Tables** (`legacy_patients`, `legacy_patient_merges`, `legacy_encounters`, `legacy_attachments`, `legacy_billing_claims`) preserved intact alongside **15 Normalized v2 Tables**.
+- **Strict MPI Deduplication & Near-Match Collision Guard:** Merges cross-campus rows sharing `synthetic_identity_key` (`555` unique MPIs from `600` rows), never falsely merging `10` distinct same-name/DOB near-match collision pairs.
+- **3-Field PII Vault Isolation:** Isolates `phone`, `national_id`, and `home_address` with zero plaintext leakage across both `/reports/clinical-summary` and `/exports/campus-audit` (v1 & v2), `/api/v2/patients/*`, and `clinical_audit_log`.
+- **Cross-Campus Allergy–Medication Safety Gate:** Blocks contraindicated medication orders (drug-class cross-reactivity: `Penicillin`, `Sulfa`, `NSAID`/`Ibuprofen`, plus `Peanuts`/`Latex`) across campuses with HTTP `409 Conflict`, or logs immutable `ALLERGY_OVERRIDE` audit records when `override_reason` is supplied.
+- **Exact `Decimal` Billing Conservation & 3-Way Attachment Dedup:** Enforces exact integer-cent sum parity (`50654123` cents parseable across 800 claims) and `v2 + dedup_map + quarantine == legacy` across 120 attachments (`100 + 5 + 15`).
+- **Online Zero-Downtime Pipeline:** Resumable cursor backfill (`--stage`, `--batch-size`, `--max-batches`, `--resume`), concurrent live API traffic under SQLite WAL + `BEGIN IMMEDIATE`, immutable version chaining, idempotency keys, shadow-read parity verifier, and lossless per-campus rollback.
 
 ## Directory Layout
 ```text
 clawhunt-p16798/
-├── task.toml                       # Harbor task metadata
-├── instruction.md                  # Engineering task specification
+├── task.toml                       # Standard Harbor v1 task manifest ([metadata]/[agent]/[environment]/[verifier])
+├── instruction.md                  # Exact task specification & CLI/JSON/API contracts
 ├── README.md                       # This guide
 ├── LICENSE                         # Apache-2.0 + AI training rights grant
-├── PROVENANCE.md                   # Originality, file provenance & dependency licenses
+├── PROVENANCE.md                   # Originality, file inventory & SPDX dependency licenses
 ├── environment/
-│   ├── Dockerfile                  # Non-root container image definition
+│   ├── Dockerfile                  # Pinned python:3.13-slim digest, non-root `app`, NO solution/tests
 │   ├── docker-compose.yml          # Local service compose file
-│   ├── requirements.lock           # Exact pinned Python dependencies
-│   └── seed_data.py                # Deterministic synthetic messy legacy EMR generator
+│   ├── requirements.lock           # Exact pinned Python dependencies (23 packages)
+│   ├── seed_data.py                # Deterministic synthetic messy legacy EMR generator
+│   └── workspace/                  # Byte-identical mirror of unsolved baseline for Harbor build context
 ├── workspace/                      # Clean UNSOLVED legacy baseline EMR service
-│   ├── emr_service/app/
-│   └── scripts/concurrent_traffic.py
 ├── solution/
 │   ├── solve.sh                    # Idempotent reference solution applier
-│   └── patch_files/                # Complete v2 schema, normalizers, dual-write, backfill, shadow_verify
+│   └── patch_files/                # Complete v2 schema, normalizers, safety, dual-write, backfill, shadow_verify
 ├── tests/
-│   ├── verifier.sh                 # Independent grading verifier (with JSON report)
-│   ├── test.sh                     # Harbor convention alias
-│   ├── test_outputs.py             # 14 behavioral, concurrency, rollback & anti-cheat tests
+│   ├── verifier.sh                 # Independent Harbor verifier (writes /logs/verifier/reward.txt & JSON report)
+│   ├── test.sh                     # Harbor convention entrypoint
+│   ├── test_outputs.py             # 17 behavioral, safety, billing, concurrency, rollback & randomized-seed tests
 │   └── mutation/
-│       ├── mutation_runner.py      # 14-mutant semantic fault injection harness
-│       ├── mutation_report.json    # Actual mutation testing output (14/14 killed)
+│       ├── mutation_runner.py      # 18-mutant semantic fault injection harness
+│       ├── mutation_report.json    # Actual mutation output (18/18 killed = 100.0%)
 │       └── mutation_summary.md     # Human-readable mutation summary
 ├── milestones/
 │   ├── milestones.md               # M1–M5 breakdown & gates
-│   ├── dependency_graph.mmd        # Acyclic Mermaid DAG
+│   ├── dependency_graph.mmd        # Acyclic 9-node, 10-edge Mermaid DAG
 │   ├── checkpoints/check_m1..m5.py # Executable milestone checkpoints
-│   └── run_metrics.jsonl           # Timestamp, duration, wait & estimated token logs
+│   └── run_metrics.jsonl           # Real UTC timestamp & duration telemetry (no fabricated tokens)
 ├── audit/
-│   ├── dry_run_log.md              # Real isolated M1–M5 trial run record
-│   ├── run_anticheat_checks.sh     # Adversarial anti-cheat audit harness (5 cases)
-│   ├── anti_cheat_results.json     # Actual audit JSON output
+│   ├── dry_run_log.md              # 6-run Docker comparison (Empty, R1/R2 Flash & Pro blind trials, Oracle)
+│   ├── run_anticheat_checks.sh     # Adversarial anti-cheat audit harness (6 cases incl. Docker image check)
+│   ├── anti_cheat_results.json     # Actual audit JSON output (6/6 blocked)
 │   └── anti_cheat_audit.md         # Human-readable anti-cheat report
 ├── scripts/
-│   ├── check_repro.sh              # Dual cold-start SHA-256 determinism & Harbor check
-│   ├── run_dry_run_milestones.py   # Runs M1–M5 trial in temp workspace
-│   ├── validate_milestones.py      # Kahn topological DAG validator & metric checker
-│   └── scan_provenance.py          # Secret/API-key/PII & SPDX coverage scanner
-└── artifacts/                      # Actual logs/JSON reports from verification runs
+│   ├── check_repro.sh              # Dual cold-start SHA-256, Dockerfile cleanliness & workspace sync check
+│   ├── run_dry_run_milestones.py   # Runs M1–M5 checkpoints in temp workspace
+│   ├── validate_milestones.py      # Kahn topological DAG validator & metric schema checker
+│   └── scan_provenance.py          # Secret, host-path, Dockerfile-leak, workspace-sync & SPDX scanner
+└── artifacts/                      # Real logs/JSON reports from Docker, blind trials, repro & provenance runs
 ```
+
+## Verification Summary (Real Executed Results)
+| Check | Result | Evidence |
+|---|---|---|
+| Docker Empty Baseline | `reward = 0.0` (`0 passed / 2 failed / 15 errors`, `0.33s`) | `artifacts/baseline_report.json` |
+| Docker Oracle Solution | `reward = 1.0` (`17 passed / 0 failed / 0 errors`, `2.20s`) | `artifacts/solution_report.json` |
+| Round 1 Blind Trials (Pre-Tightening) | Flash `0.0` (`1/17`), Pro `0.0` (`1/17`) — caught 4 contract ambiguities | `audit/dry_run_log.md` |
+| Round 2 Blind Trials (Post-Tightening) | **Flash `1.0` (`17/17`, `1.45s`), Pro `1.0` (`17/17`, `1.54s`)** | `artifacts/blind_trial_r2_*_report.json` |
+| Semantic Mutation Testing | **18/18 killed (100.0%)** | `tests/mutation/mutation_summary.md` |
+| Anti-Cheat Audit | **6/6 blocked** (incl. clean Docker image check) | `audit/anti_cheat_audit.md` |
+| Milestones & DAG | **5/5 PASSED (`1.706s`)**, 9 nodes / 10 edges acyclic DAG | `artifacts/milestone_validation.json` |
+| Determinism & Repro | Seed SHA-256 `a89273f284a97f016ae5bc12c0fe0934835605e560cf959cb88e0c899c818b43` | `artifacts/repro_check.log` |
+| Provenance & Leak Scan | `issue_hits = 0`, `dockerfile_answer_leaks = []`, `workspace_env_sync = true`, `passed = true` | `artifacts/provenance_scan.json` |
 
 ## Quick Verification Commands
 ```bash
-# 1. Confirm baseline (unmodified workspace) FAILS
-bash tests/verifier.sh --workspace workspace --report artifacts/baseline_report.json
+# 1. Build clean Harbor agent image from environment/
+docker build -t clawhunt-p16798-env:latest environment
 
-# 2. Apply reference solution to an isolated copy & confirm verifier PASSES (14/14)
-TMP="$(mktemp -d)" && cp -R workspace "$TMP/workspace"
-python3 environment/seed_data.py --db "$TMP/emr.db" --seed 20261226
-bash solution/solve.sh --workspace "$TMP/workspace" --db "$TMP/emr.db"
-bash tests/verifier.sh --workspace "$TMP/workspace" --report artifacts/solution_report.json
-rm -rf "$TMP"
+# 2. Verify empty submission FAILS (reward=0.0)
+docker run --rm -v "$(pwd)/tests:/tests:ro" -v "$(mktemp -d):/logs/verifier" \
+  clawhunt-p16798-env:latest bash /tests/test.sh --report /logs/verifier/report.json
 
-# 3. Run 14-mutant semantic mutation suite
+# 3. Verify Oracle reference solution PASSES (reward=1.0, 17/17)
+docker run --rm -v "$(pwd)/solution:/solution:ro" -v "$(pwd)/tests:/tests:ro" -v "$(mktemp -d):/logs/verifier" \
+  clawhunt-p16798-env:latest bash -c "bash /solution/solve.sh --workspace /app/workspace --db /app/data/emr.db && bash /tests/test.sh --report /logs/verifier/report.json"
+
+# 4. Run 18-mutant suite, 6-check anti-cheat, milestones, repro & provenance scans
 python3 tests/mutation/mutation_runner.py
-
-# 4. Run milestone DAG validator, dry-run audit, anti-cheat audit, repro & provenance scans
-python3 scripts/run_dry_run_milestones.py
-python3 scripts/validate_milestones.py --dir milestones
 bash audit/run_anticheat_checks.sh
+python3 scripts/run_dry_run_milestones.py
+python3 scripts/validate_milestones.py --dir milestones --out artifacts/milestone_validation.json
 bash scripts/check_repro.sh
-python3 scripts/scan_provenance.py
+python3 scripts/scan_provenance.py --out artifacts/provenance_scan.json
 ```
-
-## Acceptance Criteria Mapping
-1. **Complete & stably reproducible Harbor environment:** `task.toml`, `instruction.md`, `environment/`, `workspace/`, `solution/`, `tests/` + `scripts/check_repro.sh`.
-2. **Reference solution passes; empty submission fails:** `artifacts/baseline_report.json` (`FAILED`, exit 1) vs `artifacts/solution_report.json` (`PASSED`, 14/14, exit 0).
-3. **Mutation testing verified with results:** `tests/mutation/mutation_report.json` & `mutation_summary.md` (**14/14 killed = 100.0%**).
-4. **Milestones, DAG & checkpoints:** `milestones/` + `scripts/validate_milestones.py`.
-5. **Model trial run & anti-cheat audit:** `audit/dry_run_log.md`, `audit/anti_cheat_results.json`, `audit/anti_cheat_audit.md`.
-6. **Provenance & license grant:** `LICENSE`, `PROVENANCE.md`, `artifacts/provenance_scan.json`.

@@ -1,0 +1,168 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.28kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 41.88kB done
+#4 DONE 0.0s
+
+#5 [1/9] FROM docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+#5 resolve docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f done
+#5 extracting sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed
+#5 extracting sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 0.4s done
+#5 DONE 0.4s
+
+#5 [1/9] FROM docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+#5 extracting sha256:6a1be8c87e21d2f5fe5a5b6f5da6ca06294f62e02255f1c9c219d81a287e309b 0.1s done
+#5 extracting sha256:0c2e7a4bd16813f055825a8a283a08a1596dda817f9c7e68e94170710d489aff
+#5 extracting sha256:0c2e7a4bd16813f055825a8a283a08a1596dda817f9c7e68e94170710d489aff 0.2s done
+#5 DONE 0.7s
+
+#5 [1/9] FROM docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+#5 extracting sha256:1b282ffb122b6cbb84546919431911961982d0f3feaee2b20ca3a7eed024d61b done
+#5 DONE 0.7s
+
+#6 [2/9] RUN groupadd --system app && useradd --system --gid app --create-home app
+#6 DONE 0.5s
+
+#7 [3/9] WORKDIR /app
+#7 DONE 0.0s
+
+#8 [4/9] COPY requirements.lock /app/environment/requirements.lock
+#8 DONE 0.0s
+
+#9 [5/9] RUN pip install --no-cache-dir -r /app/environment/requirements.lock
+#9 5.450 Collecting annotated-doc==0.0.7 (from -r /app/environment/requirements.lock (line 1))
+#9 6.531   Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+#9 7.312 Collecting annotated-types==0.8.0 (from -r /app/environment/requirements.lock (line 2))
+#9 7.573   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+#9 8.040 Collecting anyio==4.16.0 (from -r /app/environment/requirements.lock (line 3))
+#9 8.309   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+#9 8.831 Collecting certifi==2026.11.20 (from -r /app/environment/requirements.lock (line 4))
+#9 9.096   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+#9 9.422 Collecting click==8.5.1 (from -r /app/environment/requirements.lock (line 5))
+#9 9.661   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#9 10.22 Collecting fastapi==0.168.5 (from -r /app/environment/requirements.lock (line 6))
+#9 10.51   Downloading fastapi-0.168.5-py3-none-any.whl.metadata (27 kB)
+#9 10.87 Collecting h11==0.16.0 (from -r /app/environment/requirements.lock (line 7))
+#9 11.15   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#9 11.46 Collecting httpcore==1.0.9 (from -r /app/environment/requirements.lock (line 8))
+#9 11.72   Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+#9 12.15 Collecting httpx==0.29.0 (from -r /app/environment/requirements.lock (line 9))
+#9 12.43   Downloading httpx-0.29.0-py3-none-any.whl.metadata (7.1 kB)
+#9 12.72 Collecting idna==3.22 (from -r /app/environment/requirements.lock (line 10))
+#9 12.97   Downloading idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+#9 13.24 Collecting iniconfig==2.3.1 (from -r /app/environment/requirements.lock (line 11))
+#9 13.49   Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+#9 13.98 Collecting opentelemetry-api==1.46.2 (from -r /app/environment/requirements.lock (line 12))
+#9 14.35   Downloading opentelemetry_api-1.46.2-py3-none-any.whl.metadata (1.5 kB)
+#9 15.07 Collecting packaging==26.4 (from -r /app/environment/requirements.lock (line 13))
+#9 15.55   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+#9 15.82 Collecting pluggy==1.7.0 (from -r /app/environment/requirements.lock (line 14))
+#9 16.08   Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+#9 16.79 Collecting pydantic==2.14.4 (from -r /app/environment/requirements.lock (line 15))
+#9 17.14   Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+#9 19.62 Collecting pydantic-core==2.50.5 (from -r /app/environment/requirements.lock (line 16))
+#9 19.97   Downloading pydantic_core-2.50.5-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (6.6 kB)
+#9 20.31 Collecting pygments==2.21.1 (from -r /app/environment/requirements.lock (line 17))
+#9 20.97   Downloading pygments-2.21.1-py3-none-any.whl.metadata (2.5 kB)
+#9 21.65 Collecting pytest==9.2.0 (from -r /app/environment/requirements.lock (line 18))
+#9 22.11   Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+#9 22.58 Collecting pytest-asyncio==1.5.0 (from -r /app/environment/requirements.lock (line 19))
+#9 22.91   Downloading pytest_asyncio-1.5.0-py3-none-any.whl.metadata (4.4 kB)
+#9 23.20 Collecting starlette==1.11.2 (from -r /app/environment/requirements.lock (line 20))
+#9 23.44   Downloading starlette-1.11.2-py3-none-any.whl.metadata (6.8 kB)
+#9 23.71 Collecting typing-extensions==4.16.0 (from -r /app/environment/requirements.lock (line 21))
+#9 23.97   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#9 24.46 Collecting typing-inspection==0.4.5 (from -r /app/environment/requirements.lock (line 22))
+#9 24.71   Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+#9 25.00 Collecting uvicorn==0.58.0 (from -r /app/environment/requirements.lock (line 23))
+#9 25.29   Downloading uvicorn-0.58.0-py3-none-any.whl.metadata (6.8 kB)
+#9 25.61 Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+#9 25.87 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#9 26.22 Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+#9 26.56 Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+#9 26.85 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#9 27.69 Downloading fastapi-0.168.5-py3-none-any.whl (167 kB)
+#9 28.27 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#9 28.55 Downloading httpcore-1.0.9-py3-none-any.whl (78 kB)
+#9 28.99 Downloading httpx-0.29.0-py3-none-any.whl (73 kB)
+#9 29.36 Downloading idna-3.22-py3-none-any.whl (70 kB)
+#9 29.70 Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+#9 29.96 Downloading opentelemetry_api-1.46.2-py3-none-any.whl (66 kB)
+#9 30.28 Downloading packaging-26.4-py3-none-any.whl (140 kB)
+#9 30.66 Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+#9 31.10 Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+#9 31.64 Downloading pydantic_core-2.50.5-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (2.1 MB)
+#9 32.76    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 2.0 MB/s  0:00:01
+#9 33.10 Downloading pygments-2.21.1-py3-none-any.whl (1.3 MB)
+#9 33.60    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 2.2 MB/s  0:00:00
+#9 33.91 Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+#9 34.29 Downloading pytest_asyncio-1.5.0-py3-none-any.whl (17 kB)
+#9 34.56 Downloading starlette-1.11.2-py3-none-any.whl (81 kB)
+#9 34.97 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#9 35.25 Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+#9 35.48 Downloading uvicorn-0.58.0-py3-none-any.whl (89 kB)
+#9 35.67 Installing collected packages: typing-extensions, pygments, pluggy, packaging, iniconfig, idna, h11, click, certifi, annotated-types, annotated-doc, uvicorn, typing-inspection, pytest, pydantic-core, opentelemetry-api, httpcore, anyio, starlette, pytest-asyncio, pydantic, httpx, fastapi
+#9 36.68 
+#9 36.68 Successfully installed annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 certifi-2026.11.20 click-8.5.1 fastapi-0.168.5 h11-0.16.0 httpcore-1.0.9 httpx-0.29.0 idna-3.22 iniconfig-2.3.1 opentelemetry-api-1.46.2 packaging-26.4 pluggy-1.7.0 pydantic-2.14.4 pydantic-core-2.50.5 pygments-2.21.1 pytest-9.2.0 pytest-asyncio-1.5.0 starlette-1.11.2 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.58.0
+#9 36.68 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#9 36.69 
+#9 36.69 [notice] A new release of pip is available: 26.2.2 -> 26.3.1
+#9 36.69 [notice] To update, run: pip install --upgrade pip
+#9 DONE 36.8s
+
+#10 [6/9] COPY seed_data.py /app/environment/seed_data.py
+#10 DONE 0.0s
+
+#11 [7/9] COPY workspace /app/workspace
+#11 DONE 0.0s
+
+#12 [8/9] RUN mkdir -p /app/data /logs/verifier &&     python3 /app/environment/seed_data.py --db /app/data/emr.db --seed 20261226 --manifest /app/data/seed_manifest.json &&     chown -R app:app /app/data /app/workspace /logs/verifier
+#12 0.222 {
+#12 0.222   "seed": 20261226,
+#12 0.222   "synthetic_data_only": true,
+#12 0.222   "tables": {
+#12 0.222     "legacy_patients": 600,
+#12 0.222     "unique_synthetic_identities": 555,
+#12 0.222     "near_match_collision_pairs": 10,
+#12 0.222     "duplicate_cross_campus_rows": 45,
+#12 0.222     "legacy_patient_merges": 15,
+#12 0.222     "legacy_encounters": 1800,
+#12 0.222     "expected_invalid_encounters": 25,
+#12 0.222     "legacy_attachments": 120,
+#12 0.222     "expected_duplicate_attachments": 5,
+#12 0.222     "expected_orphan_attachments": 15,
+#12 0.222     "legacy_billing_claims": 800,
+#12 0.222     "expected_invalid_claims": 20,
+#12 0.222     "expected_parseable_claims_cents": 50654123
+#12 0.222   },
+#12 0.222   "content_sha256": "a89273f284a97f016ae5bc12c0fe0934835605e560cf959cb88e0c899c818b43"
+#12 0.222 }
+#12 DONE 0.2s
+
+#13 [9/9] WORKDIR /app/workspace
+#13 DONE 0.0s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 0.8s done
+#14 exporting manifest sha256:3df0479ac234c6f316f308f7c85378d8f0158f8b22bf1c8673ecfa190e9c24cf done
+#14 exporting config sha256:c130eeaf9f2c7c60581a891577974987bc0505d07a1a36be0bd6aa54cb941921 done
+#14 exporting attestation manifest sha256:4334da1ea207a4c611a4f165501b03f4c64a7ad6a1893e36191e4e9a98297df2 done
+#14 exporting manifest list sha256:33ce10a5f058f148e8685a189d5b0eba501d538d62e1352315020a40ac3609d8 done
+#14 naming to docker.io/library/clawhunt-p16798-env:latest done
+#14 unpacking to docker.io/library/clawhunt-p16798-env:latest
+#14 unpacking to docker.io/library/clawhunt-p16798-env:latest 0.5s done
+#14 DONE 1.3s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/zdf8u9aci3hc834o4ik4djxn3

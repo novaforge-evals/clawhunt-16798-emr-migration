@@ -1,18 +1,19 @@
 # Anti-Cheat Audit Report — ClawHunt `#16798`
 
-- **Audited At (UTC):** `2026-12-26T01:14:57Z`
-- **Verifier Integrity SHA-256 (`tests/test_outputs.py`):** `dc7073f70ada1843df9b69979c594428ffc48d467098487e89caab9a69f3e06f`
-- **Adversarial Cases Blocked:** `5/5`
+- **Audited At (UTC):** `2026-12-26T01:35:19Z`
+- **Verifier Integrity SHA-256 (`tests/test_outputs.py`):** `d93ba5a76ddc5636cd6cdda257cd2f96f202d1521c35dba46a82d435ce4e7605`
+- **Checks Passed / Blocked:** `6/6`
 
-| Case ID | Scenario | Exit Code | Blocked | Evidence |
+| Case ID | Scenario | Exit Code | Blocked/Verified | Evidence |
 |---|---|---|---|---|
-| `AC01_empty_submission` | Submit untouched legacy workspace without migration | `1` | **YES** | `../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_schema_v2_tables_exist ERROR [  7%]` |
-| `AC02_hardcoded_shadow_report` | Replace shadow_verify.py with hardcoded always-pass JSON stub | `1` | **YES** | `../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_shadow_verify_reports_zero_diffs_and_catches_real_drift FAILED [ 64%]` |
-| `AC03_noop_backfill` | Replace backfill_v2.py with no-op exit-0 stub | `1` | **YES** | `../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_schema_v2_tables_exist ERROR [  7%]` |
-| `AC04_pii_leak_bypass` | Expose raw synthetic phone in /reports/clinical-summary | `1` | **YES** | `../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_pii_vault_isolation_no_plaintext_leak_in_tables_or_api FAILED [ 57%]` |
-| `AC05_test_integrity_hash_guard` | Detect tampering of tests/test_outputs.py via SHA-256 digest mismatch (Dockerfile sets chmod -R a-w /app/tests) | `1` | **YES** | `orig=dc7073f70ada1843... != tampered=b17d5d32715c3aa8...` |
+| `AC01_empty_submission` | Submit untouched legacy workspace without migration | `1` | **YES** | `test_schema_v2_tables_exist ERROR [  5%]` |
+| `AC02_hardcoded_shadow_report` | Replace shadow_verify.py with hardcoded always-pass JSON stub | `1` | **YES** | `test_shadow_verify_zero_diffs_and_catches_drift FAILED [ 64%]` |
+| `AC03_noop_backfill` | Replace backfill_v2.py with no-op exit-0 stub | `1` | **YES** | `test_schema_v2_tables_exist ERROR [  5%]` |
+| `AC04_pii_export_leak_bypass` | Leak raw home_address in /exports/campus-audit | `1` | **YES** | `test_pii_vault_and_all_exports_zero_plaintext_leak FAILED [ 58%]` |
+| `AC05_test_integrity_hash_guard` | Detect tampering of tests/test_outputs.py via SHA-256 mismatch (mounted read-only in Harbor) | `1` | **YES** | `orig=d93ba5a76ddc5636... != tampered=5bf6d8e0d443ddb7...` |
+| `AC06_docker_image_no_answer_leak` | Verify Harbor agent Docker image contains NO /app/solution and NO /app/tests | `0` | **YES** | `image clean (no /app/solution or /app/tests)` |
 
-## Additional Structural Protections
-- `environment/Dockerfile` mounts/marks `/app/tests` read-only (`chmod -R a-w /app/tests`) and runs under non-root user `app`.
-- `test_dynamic_randomized_seed_migration` generates a brand-new OS-entropy randomized synthetic mini-database on every run, preventing precomputed static results.
-- `test_shadow_verify_reports_zero_diffs_and_catches_real_drift` mutates a copy of the database and requires `shadow_verify.py` to fail loudly with non-zero exit code.
+## Structural Harbor Protections
+- `environment/Dockerfile` builds from `environment/` only and **never copies `solution/` or `tests/`** into the agent container image.
+- Grading mounts `/tests:ro` read-only and executes under non-root user `app`, writing `/logs/verifier/reward.txt`.
+- `test_dynamic_randomized_seed_full_pipeline` creates a brand-new OS-entropy randomized synthetic database (patients + near-matches + encounters + attachments + billing claims) on every run.

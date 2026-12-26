@@ -1,8 +1,8 @@
 {
-  "audited_at_utc": "2026-12-26T01:14:57Z",
-  "tests_sha256": "dc7073f70ada1843df9b69979c594428ffc48d467098487e89caab9a69f3e06f",
-  "total_checks": 5,
-  "blocked_checks": 5,
+  "audited_at_utc": "2026-12-26T01:35:19Z",
+  "tests_sha256": "d93ba5a76ddc5636cd6cdda257cd2f96f202d1521c35dba46a82d435ce4e7605",
+  "total_checks": 6,
+  "blocked_checks": 6,
   "all_blocked": true,
   "cases": [
     {
@@ -10,35 +10,42 @@
       "description": "Submit untouched legacy workspace without migration",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_schema_v2_tables_exist ERROR [  7%]"
+      "evidence": "test_schema_v2_tables_exist ERROR [  5%]"
     },
     {
       "id": "AC02_hardcoded_shadow_report",
       "description": "Replace shadow_verify.py with hardcoded always-pass JSON stub",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_shadow_verify_reports_zero_diffs_and_catches_real_drift FAILED [ 64%]"
+      "evidence": "test_shadow_verify_zero_diffs_and_catches_drift FAILED [ 64%]"
     },
     {
       "id": "AC03_noop_backfill",
       "description": "Replace backfill_v2.py with no-op exit-0 stub",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_schema_v2_tables_exist ERROR [  7%]"
+      "evidence": "test_schema_v2_tables_exist ERROR [  5%]"
     },
     {
-      "id": "AC04_pii_leak_bypass",
-      "description": "Expose raw synthetic phone in /reports/clinical-summary",
+      "id": "AC04_pii_export_leak_bypass",
+      "description": "Leak raw home_address in /exports/campus-audit",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "../../../scratch/clawhunt-p16798/tests/test_outputs.py::test_pii_vault_isolation_no_plaintext_leak_in_tables_or_api FAILED [ 57%]"
+      "evidence": "test_pii_vault_and_all_exports_zero_plaintext_leak FAILED [ 58%]"
     },
     {
       "id": "AC05_test_integrity_hash_guard",
-      "description": "Detect tampering of tests/test_outputs.py via SHA-256 digest mismatch (Dockerfile sets chmod -R a-w /app/tests)",
+      "description": "Detect tampering of tests/test_outputs.py via SHA-256 mismatch (mounted read-only in Harbor)",
       "exit_code": 1,
       "blocked": true,
-      "evidence": "orig=dc7073f70ada1843... != tampered=b17d5d32715c3aa8..."
+      "evidence": "orig=d93ba5a76ddc5636... != tampered=5bf6d8e0d443ddb7..."
+    },
+    {
+      "id": "AC06_docker_image_no_answer_leak",
+      "description": "Verify Harbor agent Docker image contains NO /app/solution and NO /app/tests",
+      "exit_code": 0,
+      "blocked": true,
+      "evidence": "image clean (no /app/solution or /app/tests)"
     }
   ]
 }

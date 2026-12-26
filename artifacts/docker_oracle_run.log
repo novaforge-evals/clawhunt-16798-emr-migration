@@ -1,0 +1,98 @@
+[solve.sh] Applying reference patch_files to: /app/workspace
+[solve.sh] Running resumable backfill (all stages) on /app/data/emr.db
+{
+  "patients": {
+    "job": "backfill_patients",
+    "last_cursor": "PAT-S-0599",
+    "batches_completed": 3,
+    "rows_processed": 600,
+    "rows_quarantined": 0
+  },
+  "encounters": {
+    "job": "backfill_encounters",
+    "last_cursor": "ENC-01800",
+    "batches_completed": 8,
+    "rows_processed": 1775,
+    "rows_quarantined": 25
+  },
+  "attachments": {
+    "job": "backfill_attachments",
+    "last_cursor": "ATT-0120",
+    "batches_completed": 1,
+    "rows_processed": 105,
+    "rows_deduped": 5,
+    "rows_quarantined": 15,
+    "deferred_for_upstream": false
+  },
+  "claims": {
+    "job": "backfill_claims",
+    "last_cursor": "CLM-00800",
+    "batches_completed": 4,
+    "rows_processed": 780,
+    "rows_quarantined": 20,
+    "deferred_for_upstream": false
+  }
+}
+[solve.sh] Running shadow-read verification on /app/data/emr.db
+{
+  "checked_at_utc": "2026-12-26T01:34:57Z",
+  "legacy_patients": 600,
+  "mpi_patients": 555,
+  "distinct_synthetic_identities": 555,
+  "legacy_encounters": 1800,
+  "encounters_v2": 1775,
+  "encounters_quarantined": 25,
+  "legacy_attachments": 120,
+  "attachments_v2": 100,
+  "attachments_deduped": 5,
+  "attachments_quarantined": 15,
+  "legacy_billing_claims": 800,
+  "billing_claims_v2": 780,
+  "billing_claims_quarantined": 20,
+  "legacy_parseable_cents": 50654123,
+  "v2_amount_cents": 50374969,
+  "quarantined_parseable_cents": 279154,
+  "diff_count": 0,
+  "diffs_sample": [],
+  "passed": true
+}
+[solve.sh] Cutting over campus routing flags to v2 (dual-write kept enabled for lossless rollback)
+[solve.sh] All campuses cut over to v2 with dual_write_enabled=1
+[solve.sh] Reference solution applied cleanly.
+/usr/local/lib/python3.13/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python3
+cachedir: /tmp/pytest_cache
+rootdir: /tests
+plugins: asyncio-1.5.0, anyio-4.16.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 17 items
+
+../../tests/test_outputs.py::test_schema_v2_tables_exist PASSED          [  5%]
+../../tests/test_outputs.py::test_mpi_deduplication_and_crosswalk PASSED [ 11%]
+../../tests/test_outputs.py::test_mpi_near_match_collisions_not_merged PASSED [ 17%]
+../../tests/test_outputs.py::test_resumable_checkpoint_actually_paused_and_resumed PASSED [ 23%]
+../../tests/test_outputs.py::test_backfill_idempotent_zero_duplicates PASSED [ 29%]
+../../tests/test_outputs.py::test_encounter_and_attachment_three_way_conservation PASSED [ 35%]
+../../tests/test_outputs.py::test_billing_claims_exact_integer_cent_conservation PASSED [ 41%]
+../../tests/test_outputs.py::test_icd10_and_utc_normalization PASSED     [ 47%]
+../../tests/test_outputs.py::test_allergies_and_orders_structured_extraction PASSED [ 52%]
+../../tests/test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak PASSED [ 58%]
+../../tests/test_outputs.py::test_shadow_verify_zero_diffs_and_catches_drift PASSED [ 64%]
+../../tests/test_outputs.py::test_v1_crosswalk_and_v2_endpoints PASSED   [ 70%]
+../../tests/test_outputs.py::test_cross_campus_allergy_safety_blocks_409_and_audits_override PASSED [ 76%]
+../../tests/test_outputs.py::test_immutable_version_chain_and_idempotency PASSED [ 82%]
+../../tests/test_outputs.py::test_campus_routing_cutover_and_lossless_rollback PASSED [ 88%]
+../../tests/test_outputs.py::test_online_concurrent_traffic_during_backfill PASSED [ 94%]
+../../tests/test_outputs.py::test_dynamic_randomized_seed_full_pipeline PASSED [100%]
+
+=============================== warnings summary ===============================
+test_outputs.py::test_pii_vault_and_all_exports_zero_plaintext_leak
+  /usr/local/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 17 passed, 1 warning in 2.20s =========================

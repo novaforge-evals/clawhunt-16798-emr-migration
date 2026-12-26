@@ -2,7 +2,7 @@ version = "1.0"
 
 [metadata]
 task_id = "clawhunt-16798-emr-zero-downtime-migration"
-title = "EMR Legacy Flat-Table to Versioned De-identified Schema Zero-Downtime Migration"
+title = "Multi-Campus EMR Zero-Downtime Migration, MPI Safety & Billing Conservation"
 domain = "healthcare-emr"
 task_type = "large-scale-migration-and-upgrade"
 difficulty = "hard"
@@ -10,21 +10,31 @@ author = "NovaForgeStudio"
 license = "Apache-2.0"
 ai_training_allowed = true
 synthetic_data_only = true
-tags = ["emr", "zero-downtime-migration", "mpi", "pii-isolation", "immutable-versioning", "backfill", "shadow-read", "rollback", "fastapi", "sqlite-wal"]
+tags = [
+  "emr",
+  "zero-downtime-migration",
+  "mpi-deduplication",
+  "allergy-safety",
+  "billing-conservation",
+  "pii-isolation",
+  "immutable-versioning",
+  "resumable-backfill",
+  "shadow-read",
+  "lossless-rollback",
+  "fastapi",
+  "sqlite-wal",
+]
+
+[agent]
+timeout_sec = 3600.0
 
 [environment]
-dockerfile = "environment/Dockerfile"
-workdir = "/app/workspace"
-python_version = "3.13"
-network_mode = "none"
+build_timeout_sec = 600.0
 cpus = 2
 memory_mb = 4096
+storage_mb = 10240
+allow_internet = false
 
 [verifier]
-script = "tests/verifier.sh"
-timeout_sec = 300
-readonly_mounts = ["tests"]
-
-[solution]
-script = "solution/solve.sh"
-timeout_sec = 300
+timeout_sec = 300.0
+environment_mode = "default"

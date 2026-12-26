@@ -1,4 +1,4 @@
-"""SQLite WAL connection helper & idempotent v1+v2 schema initializer."""
+"""SQLite WAL connection helper & idempotent v1+v2 schema initializer (5 legacy + 15 v2 tables)."""
 from __future__ import annotations
 
 import sqlite3
@@ -31,8 +31,17 @@ def init_legacy_tables(conn: sqlite3.Connection) -> None:
             sex TEXT NOT NULL,
             phone TEXT NOT NULL,
             national_id TEXT NOT NULL,
+            home_address TEXT NOT NULL DEFAULT '',
             allergies_raw TEXT NOT NULL DEFAULT '[]',
             created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS legacy_patient_merges (
+            merge_id TEXT PRIMARY KEY,
+            source_legacy_id TEXT NOT NULL,
+            target_legacy_id TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            merged_at TEXT NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS legacy_encounters (
@@ -57,6 +66,18 @@ def init_legacy_tables(conn: sqlite3.Connection) -> None:
             mime_type TEXT NOT NULL,
             sha256_digest TEXT NOT NULL,
             uploaded_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS legacy_billing_claims (
+            claim_id TEXT PRIMARY KEY,
+            encounter_id TEXT NOT NULL,
+            legacy_patient_id TEXT NOT NULL,
+            campus_code TEXT NOT NULL,
+            diagnosis_code TEXT NOT NULL,
+            amount_raw TEXT NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            status TEXT NOT NULL DEFAULT 'submitted',
+            billed_at TEXT NOT NULL
         );
         """
     )
@@ -89,10 +110,13 @@ def init_v2_schema(conn: sqlite3.Connection) -> None:
             mpi_id TEXT PRIMARY KEY,
             phone_masked TEXT NOT NULL,
             national_id_masked TEXT NOT NULL,
+            address_masked TEXT NOT NULL DEFAULT '',
             phone_hash TEXT NOT NULL,
             national_id_hash TEXT NOT NULL,
+            address_hash TEXT NOT NULL DEFAULT '',
             phone_raw_enc TEXT NOT NULL,
             national_id_raw_enc TEXT NOT NULL,
+            address_raw_enc TEXT NOT NULL DEFAULT '',
             updated_at_utc TEXT NOT NULL,
             FOREIGN KEY (mpi_id) REFERENCES mpi_patients(mpi_id)
         );
@@ -158,8 +182,42 @@ def init_v2_schema(conn: sqlite3.Connection) -> None:
             mime_type TEXT NOT NULL,
             sha256_digest TEXT NOT NULL,
             migrated_at_utc TEXT NOT NULL,
+            UNIQUE(encounter_id, sha256_digest),
             FOREIGN KEY (encounter_id) REFERENCES encounters_v2(encounter_id),
             FOREIGN KEY (mpi_id) REFERENCES mpi_patients(mpi_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS attachment_dedup_map (
+            duplicate_attachment_id TEXT PRIMARY KEY,
+            canonical_attachment_id TEXT NOT NULL,
+            sha256_digest TEXT NOT NULL,
+            encounter_id TEXT NOT NULL,
+            recorded_at_utc TEXT NOT NULL,
+            FOREIGN KEY (canonical_attachment_id) REFERENCES encounter_attachments_v2(attachment_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS billing_claims_v2 (
+            claim_id TEXT PRIMARY KEY,
+            encounter_id TEXT NOT NULL,
+            mpi_id TEXT NOT NULL,
+            campus_code TEXT NOT NULL,
+            icd10_code TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            status TEXT NOT NULL,
+            billed_at_utc TEXT NOT NULL,
+            FOREIGN KEY (encounter_id) REFERENCES encounters_v2(encounter_id),
+            FOREIGN KEY (mpi_id) REFERENCES mpi_patients(mpi_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS clinical_audit_log (
+            audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_id TEXT NOT NULL,
+            mpi_id TEXT NOT NULL,
+            encounter_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            details_json TEXT NOT NULL,
+            recorded_at_utc TEXT NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS migration_checkpoints (
@@ -202,6 +260,9 @@ def init_v2_schema(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_enc_v2_campus ON encounters_v2(campus_code);
         CREATE INDEX IF NOT EXISTS idx_enc_ver_eid ON encounter_versions(encounter_id, version_no);
         CREATE INDEX IF NOT EXISTS idx_mpi_cw_mpi ON mpi_crosswalk(mpi_id);
+        CREATE INDEX IF NOT EXISTS idx_claims_v2_campus ON billing_claims_v2(campus_code);
+        CREATE INDEX IF NOT EXISTS idx_claims_v2_mpi ON billing_claims_v2(mpi_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_mpi ON clinical_audit_log(mpi_id);
         """
     )
     now = now_utc_iso()

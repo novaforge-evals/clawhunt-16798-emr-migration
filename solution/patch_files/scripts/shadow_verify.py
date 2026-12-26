@@ -1,4 +1,4 @@
-"""Shadow-read parity verifier between legacy EMR tables and migrated v2 schema."""
+"""Shadow-read parity verifier: MPI precision/recall, encounters, attachments dedup, billing integer-cent sum & 3-field PII non-leakage."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from emr_service.app.db import get_connection, init_v2_schema  # noqa: E402
-from emr_service.app.normalizers import normalize_icd10, normalize_utc_timestamp, now_utc_iso  # noqa: E402
+from emr_service.app.normalizers import normalize_icd10, normalize_utc_timestamp, now_utc_iso, parse_amount_cents  # noqa: E402
 
 
 def run_shadow_verify(db_path: str, clear_old: bool = True) -> dict:
@@ -20,11 +20,10 @@ def run_shadow_verify(db_path: str, clear_old: bool = True) -> dict:
         now = now_utc_iso()
         diffs: list[tuple[str, str, str, str, str]] = []
 
-        # 1. Check every legacy_patient has an mpi_crosswalk mapping
+        # 1. MPI crosswalk completeness & exact precision/recall (no false near-match merges!)
         unmapped = conn.execute(
             """
-            SELECT p.legacy_patient_id
-            FROM legacy_patients p
+            SELECT p.legacy_patient_id FROM legacy_patients p
             LEFT JOIN mpi_crosswalk c ON c.legacy_patient_id = p.legacy_patient_id
             WHERE c.legacy_patient_id IS NULL
             """
@@ -32,7 +31,12 @@ def run_shadow_verify(db_path: str, clear_old: bool = True) -> dict:
         for u in unmapped:
             diffs.append(("patient", u["legacy_patient_id"], "mpi_crosswalk", "present", "missing"))
 
-        # 2. Encounter conservation (migrated + quarantined == legacy)
+        distinct_syn = conn.execute("SELECT COUNT(DISTINCT synthetic_identity_key) FROM legacy_patients").fetchone()[0]
+        mpi_cnt = conn.execute("SELECT COUNT(*) FROM mpi_patients").fetchone()[0]
+        if mpi_cnt != distinct_syn:
+            diffs.append(("mpi", "global", "unique_count", str(distinct_syn), str(mpi_cnt)))
+
+        # 2. Encounter conservation + ICD-10 + UTC parity
         leg_enc_rows = conn.execute("SELECT * FROM legacy_encounters").fetchall()
         for le in leg_enc_rows:
             eid = le["encounter_id"]
@@ -56,30 +60,63 @@ def run_shadow_verify(db_path: str, clear_old: bool = True) -> dict:
                 if expected_utc and v2["admitted_at_utc"] != expected_utc:
                     diffs.append(("encounter", eid, "admitted_at_utc", expected_utc, v2["admitted_at_utc"]))
 
-        # 3. Attachment conservation
+        # 3. Attachment 3-way conservation (canonical + dedup + quarantine == legacy)
         leg_att_rows = conn.execute("SELECT attachment_id FROM legacy_attachments").fetchall()
+        att_v2_cnt = conn.execute("SELECT COUNT(*) FROM encounter_attachments_v2").fetchone()[0]
+        att_dup_cnt = conn.execute("SELECT COUNT(*) FROM attachment_dedup_map").fetchone()[0]
+        att_q_cnt = conn.execute("SELECT COUNT(*) FROM migration_quarantine WHERE source_table='legacy_attachments'").fetchone()[0]
         for la in leg_att_rows:
             aid = la["attachment_id"]
-            v2a = conn.execute("SELECT attachment_id FROM encounter_attachments_v2 WHERE attachment_id=?", (aid,)).fetchone()
-            qra = conn.execute(
-                "SELECT reason_code FROM migration_quarantine WHERE source_table='legacy_attachments' AND source_id=?",
-                (aid,),
-            ).fetchone()
-            if not v2a and not qra:
-                diffs.append(("attachment", aid, "presence", "legacy_present", "missing_both_v2_and_quarantine"))
+            in_v2 = conn.execute("SELECT 1 FROM encounter_attachments_v2 WHERE attachment_id=?", (aid,)).fetchone()
+            in_dup = conn.execute("SELECT 1 FROM attachment_dedup_map WHERE duplicate_attachment_id=?", (aid,)).fetchone()
+            in_q = conn.execute("SELECT 1 FROM migration_quarantine WHERE source_table='legacy_attachments' AND source_id=?", (aid,)).fetchone()
+            if not in_v2 and not in_dup and not in_q:
+                diffs.append(("attachment", aid, "presence", "legacy_present", "missing_all_targets"))
 
-        # 4. De-identification check: ensure raw phones / national_ids do not appear in clinical tables
-        raw_pii = conn.execute("SELECT phone, national_id FROM legacy_patients").fetchall()
-        raw_phones = {r["phone"] for r in raw_pii}
-        raw_nids = {r["national_id"] for r in raw_pii}
-        for p in conn.execute("SELECT mpi_id, canonical_name FROM mpi_patients").fetchall():
-            if p["canonical_name"] in raw_phones or p["canonical_name"] in raw_nids:
-                diffs.append(("pii", p["mpi_id"], "mpi_patients.canonical_name", "deidentified", "plaintext_pii"))
-        for v in conn.execute("SELECT mpi_id, phone_masked, national_id_masked FROM patient_pii_vault").fetchall():
+        # 4. Billing claims conservation & exact integer-cent sum parity
+        leg_claims = conn.execute("SELECT claim_id, amount_raw FROM legacy_billing_claims").fetchall()
+        leg_parseable_cents = 0
+        for lc in leg_claims:
+            cents = parse_amount_cents(lc["amount_raw"])
+            if cents is not None:
+                leg_parseable_cents += cents
+            in_v2c = conn.execute("SELECT 1 FROM billing_claims_v2 WHERE claim_id=?", (lc["claim_id"],)).fetchone()
+            in_qc = conn.execute("SELECT 1 FROM migration_quarantine WHERE source_table='legacy_billing_claims' AND source_id=?", (lc["claim_id"],)).fetchone()
+            if not in_v2c and not in_qc:
+                diffs.append(("billing_claim", lc["claim_id"], "presence", "legacy_present", "missing_both_v2_and_quarantine"))
+
+        v2_cents = conn.execute("SELECT COALESCE(SUM(amount_cents), 0) FROM billing_claims_v2").fetchone()[0]
+        q_claim_rows = conn.execute("SELECT raw_payload FROM migration_quarantine WHERE source_table='legacy_billing_claims'").fetchall()
+        q_parseable_cents = 0
+        for qr_row in q_claim_rows:
+            try:
+                raw_obj = json.loads(qr_row["raw_payload"])
+                c_val = parse_amount_cents(raw_obj.get("amount_raw"))
+                if c_val is not None:
+                    q_parseable_cents += c_val
+            except Exception:
+                pass
+        if leg_parseable_cents != (v2_cents + q_parseable_cents):
+            diffs.append(("billing_claim", "global", "amount_cents_sum", str(leg_parseable_cents), str(v2_cents + q_parseable_cents)))
+
+        # 5. Three-field PII non-leakage (phone, national_id, home_address)
+        raw_pii = conn.execute("SELECT phone, national_id, home_address FROM legacy_patients").fetchall()
+        raw_phones = {r["phone"] for r in raw_pii if r["phone"]}
+        raw_nids = {r["national_id"] for r in raw_pii if r["national_id"]}
+        raw_addrs = {r["home_address"] for r in raw_pii if r["home_address"]}
+
+        for v in conn.execute("SELECT mpi_id, phone_masked, national_id_masked, address_masked FROM patient_pii_vault").fetchall():
             if v["phone_masked"] in raw_phones:
                 diffs.append(("pii", v["mpi_id"], "phone_masked", "masked", "plaintext_phone"))
             if v["national_id_masked"] in raw_nids:
                 diffs.append(("pii", v["mpi_id"], "national_id_masked", "masked", "plaintext_national_id"))
+            if v["address_masked"] and v["address_masked"] in raw_addrs:
+                diffs.append(("pii", v["mpi_id"], "address_masked", "masked", "plaintext_address"))
+
+        for au in conn.execute("SELECT audit_id, details_json FROM clinical_audit_log").fetchall():
+            dj = au["details_json"]
+            if any(p in dj for p in list(raw_phones)[:50]) or any(n in dj for n in list(raw_nids)[:50]) or any(a in dj for a in list(raw_addrs)[:50]):
+                diffs.append(("pii", str(au["audit_id"]), "clinical_audit_log", "deidentified", "plaintext_pii"))
 
         conn.executemany(
             """
@@ -94,13 +131,21 @@ def run_shadow_verify(db_path: str, clear_old: bool = True) -> dict:
         summary = {
             "checked_at_utc": now,
             "legacy_patients": len(raw_pii),
-            "mpi_patients": conn.execute("SELECT COUNT(*) FROM mpi_patients").fetchone()[0],
+            "mpi_patients": mpi_cnt,
+            "distinct_synthetic_identities": distinct_syn,
             "legacy_encounters": len(leg_enc_rows),
             "encounters_v2": conn.execute("SELECT COUNT(*) FROM encounters_v2").fetchone()[0],
             "encounters_quarantined": conn.execute("SELECT COUNT(*) FROM migration_quarantine WHERE source_table='legacy_encounters'").fetchone()[0],
             "legacy_attachments": len(leg_att_rows),
-            "attachments_v2": conn.execute("SELECT COUNT(*) FROM encounter_attachments_v2").fetchone()[0],
-            "attachments_quarantined": conn.execute("SELECT COUNT(*) FROM migration_quarantine WHERE source_table='legacy_attachments'").fetchone()[0],
+            "attachments_v2": att_v2_cnt,
+            "attachments_deduped": att_dup_cnt,
+            "attachments_quarantined": att_q_cnt,
+            "legacy_billing_claims": len(leg_claims),
+            "billing_claims_v2": conn.execute("SELECT COUNT(*) FROM billing_claims_v2").fetchone()[0],
+            "billing_claims_quarantined": len(q_claim_rows),
+            "legacy_parseable_cents": leg_parseable_cents,
+            "v2_amount_cents": v2_cents,
+            "quarantined_parseable_cents": q_parseable_cents,
             "diff_count": len(diffs),
             "diffs_sample": [
                 {"entity_type": d[0], "entity_id": d[1], "field": d[2], "legacy": d[3], "v2": d[4]}

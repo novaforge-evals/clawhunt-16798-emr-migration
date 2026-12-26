@@ -1,4 +1,4 @@
-"""Pydantic schemas for the legacy EMR API."""
+"""Pydantic schemas for the multi-campus EMR API."""
 from __future__ import annotations
 
 from typing import Any
@@ -14,6 +14,7 @@ class LegacyPatientCreate(BaseModel):
     sex: str
     phone: str
     national_id: str
+    home_address: str = ""
     allergies_raw: str = "[]"
     created_at: str = "2026-12-01T00:00:00Z"
 
@@ -32,6 +33,7 @@ class LegacyEncounterCreate(BaseModel):
     editor_id: str = "system"
     change_reason: str = "initial"
     idempotency_key: str | None = None
+    override_reason: str | None = None
 
 
 class LegacyEncounterUpdate(BaseModel):
@@ -45,3 +47,16 @@ class LegacyEncounterUpdate(BaseModel):
     editor_id: str = "clinician"
     change_reason: str = "amendment"
     idempotency_key: str | None = None
+    override_reason: str | None = None
+
+
+class LegacyBillingClaimCreate(BaseModel):
+    claim_id: str
+    encounter_id: str
+    legacy_patient_id: str
+    campus_code: str = Field(pattern="^(NORTH|SOUTH|EAST)$")
+    diagnosis_code: str
+    amount_raw: str
+    currency: str = "USD"
+    status: str = "submitted"
+    billed_at: str = "2026-12-01T12:00:00Z"

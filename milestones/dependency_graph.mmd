@@ -1,5 +1,11 @@
 flowchart LR
-    M1["M1: Expand v2 Schema & Routing Flags"] --> M2["M2: MPI Dedup, PII Vault & Immutable Dual-Write"]
-    M2 --> M3["M3: Resumable Backfill & Quarantine Conservation"]
-    M3 --> M4["M4: Shadow-Read Verifier & Lossless Rollback"]
-    M4 --> M5["M5: v1/v2 Compat, Concurrency & Anti-Cheat Gate"]
+    M1A["M1a: Expand 15 v2 Tables & Indexes"] --> M2A["M2a: Strict MPI Dedup & Near-Match Guard"]
+    M1A --> M2B["M2b: 3-Field PII Vault Isolation"]
+    M2A --> M2C["M2c: Dual-Write, Immutable Versions & Idempotency"]
+    M2B --> M2C
+    M2C --> M2D["M2d: Cross-Campus Allergy-Med 409 & Audit Log"]
+    M2D --> M3A["M3a: Resumable Encounter & Attachment Dedup Backfill"]
+    M2D --> M3B["M3b: Decimal Exact Billing Claims Backfill"]
+    M3A --> M4["M4: Shadow-Read Verifier & Lossless Campus Rollback"]
+    M3B --> M4
+    M4 --> M5["M5: v1/v2 Compat, De-identified Exports & Random-Seed Gate"]

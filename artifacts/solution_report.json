@@ -1,13 +1,13 @@
 {
-  "workspace": "/var/folders/1b/vqzdg83521b_d5nygcx4k0tw0000gn/T/tmp.Gd1HdmXoeb/workspace",
-  "started_at_utc": "2026-12-26T01:13:49Z",
-  "finished_at_utc": "2026-12-26T01:13:50Z",
+  "started_at_utc": "2026-12-26T01:34:57Z",
+  "finished_at_utc": "2026-12-26T01:35:01Z",
   "exit_code": 0,
-  "passed_tests": 14,
+  "reward": 1.0,
+  "passed_tests": 17,
   "failed_tests": 0,
   "error_tests": 0,
   "status": "PASSED",
   "summary_line": [
-    "======================== 14 passed, 1 warning in 0.90s ========================="
+    "======================== 17 passed, 1 warning in 2.20s ========================="
   ]
 }

@@ -1,4 +1,8 @@
-"""Resumable, idempotent cursor-based backfill CLI for legacy EMR -> v2 normalized schema."""
+"""Resumable, idempotent cursor-based backfill CLI for legacy EMR -> v2 normalized schema.
+
+Supports --stage all|patients|encounters|attachments|claims, --batch-size, --max-batches, --resume.
+Safe under concurrent live API writes (SQLite WAL + BEGIN IMMEDIATE + busy_timeout).
+"""
 from __future__ import annotations
 
 import argparse
@@ -11,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from emr_service.app.config import get_pii_salt  # noqa: E402
 from emr_service.app.db import get_connection, init_v2_schema  # noqa: E402
 from emr_service.app.normalizers import (  # noqa: E402
+    mask_address,
     mask_national_id,
     mask_phone,
     normalize_icd10,
@@ -18,6 +23,7 @@ from emr_service.app.normalizers import (  # noqa: E402
     now_utc_iso,
     obfuscate_vault_value,
     parse_allergies,
+    parse_amount_cents,
     parse_orders,
     salted_hash,
 )
@@ -61,89 +67,6 @@ def _quarantine(conn: sqlite3.Connection, table: str, source_id: str, reason: st
     return cur.rowcount > 0
 
 
-def backfill_patients(conn: sqlite3.Connection, batch_size: int, max_batches: int | None, resume: bool, salt: str) -> dict:
-    job = "backfill_patients"
-    cursor, batches, processed, quarantined = _get_checkpoint(conn, job, resume)
-    run_batches = 0
-    while True:
-        if max_batches is not None and run_batches >= max_batches:
-            break
-        rows = conn.execute(
-            """
-            SELECT * FROM legacy_patients
-            WHERE legacy_patient_id > ?
-            ORDER BY legacy_patient_id ASC
-            LIMIT ?
-            """,
-            (cursor, batch_size),
-        ).fetchall()
-        if not rows:
-            break
-        now = now_utc_iso()
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            for r in rows:
-                d = dict(r)
-                lpid = d["legacy_patient_id"]
-                id_hash = salted_hash(d["synthetic_identity_key"], salt)
-                mpi_id = f"MPI-{id_hash[:12].upper()}"
-                created_utc = normalize_utc_timestamp(d["created_at"]) or now
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO mpi_patients
-                    (mpi_id, identity_hash, canonical_name, birth_date, sex, created_at_utc)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (mpi_id, id_hash, d["full_name"], d["birth_date"], d["sex"], created_utc),
-                )
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO mpi_crosswalk
-                    (legacy_patient_id, mpi_id, campus_code, source_status, mapped_at_utc)
-                    VALUES (?, ?, ?, 'active', ?)
-                    """,
-                    (lpid, mpi_id, d["campus_code"], now),
-                )
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO patient_pii_vault
-                    (mpi_id, phone_masked, national_id_masked, phone_hash, national_id_hash, phone_raw_enc, national_id_raw_enc, updated_at_utc)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mpi_id,
-                        mask_phone(d["phone"]),
-                        mask_national_id(d["national_id"]),
-                        salted_hash(d["phone"], salt),
-                        salted_hash(d["national_id"], salt),
-                        obfuscate_vault_value(d["phone"], salt),
-                        obfuscate_vault_value(d["national_id"], salt),
-                        now,
-                    ),
-                )
-                al_list, ok_a = parse_allergies(d.get("allergies_raw"))
-                if ok_a:
-                    for al in al_list:
-                        conn.execute(
-                            """
-                            INSERT OR IGNORE INTO patient_allergies
-                            (mpi_id, encounter_id, substance, severity, reaction, recorded_at_utc)
-                            VALUES (?, 'PATIENT_PROFILE', ?, ?, ?, ?)
-                            """,
-                            (mpi_id, al["substance"], al["severity"], al["reaction"], created_utc),
-                        )
-                cursor = lpid
-                processed += 1
-            batches += 1
-            run_batches += 1
-            _save_checkpoint(conn, job, cursor, batches, processed, quarantined)
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-    return {"job": job, "last_cursor": cursor, "batches_completed": batches, "rows_processed": processed, "rows_quarantined": quarantined}
-
-
 def _ensure_patient_mpi(conn: sqlite3.Connection, legacy_patient_id: str, salt: str) -> str | None:
     cw = conn.execute(
         "SELECT mpi_id FROM mpi_crosswalk WHERE legacy_patient_id = ?",
@@ -159,9 +82,11 @@ def _ensure_patient_mpi(conn: sqlite3.Connection, legacy_patient_id: str, salt: 
         return None
     d = dict(leg)
     now = now_utc_iso()
+    # STRICT deduplication strictly by synthetic_identity_key (NEVER by name+birth_date!)
     id_hash = salted_hash(d["synthetic_identity_key"], salt)
     mpi_id = f"MPI-{id_hash[:12].upper()}"
     created_utc = normalize_utc_timestamp(d["created_at"]) or now
+    home_addr = d.get("home_address", "")
     conn.execute(
         """
         INSERT OR IGNORE INTO mpi_patients
@@ -181,17 +106,20 @@ def _ensure_patient_mpi(conn: sqlite3.Connection, legacy_patient_id: str, salt: 
     conn.execute(
         """
         INSERT OR IGNORE INTO patient_pii_vault
-        (mpi_id, phone_masked, national_id_masked, phone_hash, national_id_hash, phone_raw_enc, national_id_raw_enc, updated_at_utc)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (mpi_id, phone_masked, national_id_masked, address_masked, phone_hash, national_id_hash, address_hash, phone_raw_enc, national_id_raw_enc, address_raw_enc, updated_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             mpi_id,
             mask_phone(d["phone"]),
             mask_national_id(d["national_id"]),
+            mask_address(home_addr),
             salted_hash(d["phone"], salt),
             salted_hash(d["national_id"], salt),
+            salted_hash(home_addr, salt) if home_addr else "",
             obfuscate_vault_value(d["phone"], salt),
             obfuscate_vault_value(d["national_id"], salt),
+            obfuscate_vault_value(home_addr, salt) if home_addr else "",
             now,
         ),
     )
@@ -209,6 +137,36 @@ def _ensure_patient_mpi(conn: sqlite3.Connection, legacy_patient_id: str, salt: 
     return mpi_id
 
 
+def backfill_patients(conn: sqlite3.Connection, batch_size: int, max_batches: int | None, resume: bool, salt: str) -> dict:
+    job = "backfill_patients"
+    cursor, batches, processed, quarantined = _get_checkpoint(conn, job, resume)
+    run_batches = 0
+    while True:
+        if max_batches is not None and run_batches >= max_batches:
+            break
+        rows = conn.execute(
+            "SELECT legacy_patient_id FROM legacy_patients WHERE legacy_patient_id > ? ORDER BY legacy_patient_id ASC LIMIT ?",
+            (cursor, batch_size),
+        ).fetchall()
+        if not rows:
+            break
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for r in rows:
+                lpid = r["legacy_patient_id"]
+                _ensure_patient_mpi(conn, lpid, salt)
+                cursor = lpid
+                processed += 1
+            batches += 1
+            run_batches += 1
+            _save_checkpoint(conn, job, cursor, batches, processed, quarantined)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return {"job": job, "last_cursor": cursor, "batches_completed": batches, "rows_processed": processed, "rows_quarantined": quarantined}
+
+
 def backfill_encounters(conn: sqlite3.Connection, batch_size: int, max_batches: int | None, resume: bool, salt: str) -> dict:
     job = "backfill_encounters"
     cursor, batches, processed, quarantined = _get_checkpoint(conn, job, resume)
@@ -217,12 +175,7 @@ def backfill_encounters(conn: sqlite3.Connection, batch_size: int, max_batches: 
         if max_batches is not None and run_batches >= max_batches:
             break
         rows = conn.execute(
-            """
-            SELECT * FROM legacy_encounters
-            WHERE encounter_id > ?
-            ORDER BY encounter_id ASC
-            LIMIT ?
-            """,
+            "SELECT * FROM legacy_encounters WHERE encounter_id > ? ORDER BY encounter_id ASC LIMIT ?",
             (cursor, batch_size),
         ).fetchall()
         if not rows:
@@ -315,16 +268,12 @@ def backfill_attachments(conn: sqlite3.Connection, batch_size: int, max_batches:
     cursor, batches, processed, quarantined = _get_checkpoint(conn, job, resume)
     run_batches = 0
     deferred = False
+    deduped = 0
     while True:
         if max_batches is not None and run_batches >= max_batches:
             break
         rows = conn.execute(
-            """
-            SELECT * FROM legacy_attachments
-            WHERE attachment_id > ?
-            ORDER BY attachment_id ASC
-            LIMIT ?
-            """,
+            "SELECT * FROM legacy_attachments WHERE attachment_id > ? ORDER BY attachment_id ASC LIMIT ?",
             (cursor, batch_size),
         ).fetchall()
         if not rows:
@@ -340,8 +289,6 @@ def backfill_attachments(conn: sqlite3.Connection, batch_size: int, max_batches:
                     (d["encounter_id"],),
                 ).fetchone()
                 if not enc:
-                    # Only quarantine if encounter truly missing or already quarantined;
-                    # if still pending in legacy_encounters, pause cursor until encounters finish.
                     in_leg = conn.execute(
                         "SELECT 1 FROM legacy_encounters WHERE encounter_id = ?",
                         (d["encounter_id"],),
@@ -357,15 +304,32 @@ def backfill_attachments(conn: sqlite3.Connection, batch_size: int, max_batches:
                     _quarantine(conn, "legacy_attachments", aid, "ORPHAN_ATTACHMENT", d)
                     quarantined += 1
                     continue
+
                 cursor = aid
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO encounter_attachments_v2
-                    (attachment_id, encounter_id, mpi_id, file_name, mime_type, sha256_digest, migrated_at_utc)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (aid, enc["encounter_id"], enc["mpi_id"], d["file_name"], d["mime_type"], d["sha256_digest"], now),
-                )
+                # Check if same (encounter_id, sha256_digest) already migrated under a canonical ID
+                existing_canon = conn.execute(
+                    "SELECT attachment_id FROM encounter_attachments_v2 WHERE encounter_id=? AND sha256_digest=?",
+                    (enc["encounter_id"], d["sha256_digest"]),
+                ).fetchone()
+                if existing_canon and existing_canon["attachment_id"] != aid:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO attachment_dedup_map
+                        (duplicate_attachment_id, canonical_attachment_id, sha256_digest, encounter_id, recorded_at_utc)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (aid, existing_canon["attachment_id"], d["sha256_digest"], enc["encounter_id"], now),
+                    )
+                    deduped += 1
+                else:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO encounter_attachments_v2
+                        (attachment_id, encounter_id, mpi_id, file_name, mime_type, sha256_digest, migrated_at_utc)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (aid, enc["encounter_id"], enc["mpi_id"], d["file_name"], d["mime_type"], d["sha256_digest"], now),
+                    )
                 conn.execute(
                     "DELETE FROM migration_quarantine WHERE source_table='legacy_attachments' AND source_id=?",
                     (aid,),
@@ -380,18 +344,107 @@ def backfill_attachments(conn: sqlite3.Connection, batch_size: int, max_batches:
         except Exception:
             conn.rollback()
             raise
+    return {"job": job, "last_cursor": cursor, "batches_completed": batches, "rows_processed": processed, "rows_deduped": deduped, "rows_quarantined": quarantined, "deferred_for_upstream": deferred}
+
+
+def backfill_claims(conn: sqlite3.Connection, batch_size: int, max_batches: int | None, resume: bool, salt: str) -> dict:
+    job = "backfill_claims"
+    cursor, batches, processed, quarantined = _get_checkpoint(conn, job, resume)
+    run_batches = 0
+    deferred = False
+    while True:
+        if max_batches is not None and run_batches >= max_batches:
+            break
+        rows = conn.execute(
+            "SELECT * FROM legacy_billing_claims WHERE claim_id > ? ORDER BY claim_id ASC LIMIT ?",
+            (cursor, batch_size),
+        ).fetchall()
+        if not rows:
+            break
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for r in rows:
+                d = dict(r)
+                cid = d["claim_id"]
+                amount_cents = parse_amount_cents(d.get("amount_raw"))
+                icd10 = normalize_icd10(d.get("diagnosis_code"))
+                billed_utc = normalize_utc_timestamp(d.get("billed_at"))
+                enc = conn.execute(
+                    "SELECT encounter_id, mpi_id FROM encounters_v2 WHERE encounter_id = ?",
+                    (d["encounter_id"],),
+                ).fetchone()
+                if not enc:
+                    in_leg = conn.execute("SELECT 1 FROM legacy_encounters WHERE encounter_id=?", (d["encounter_id"],)).fetchone()
+                    in_q = conn.execute("SELECT 1 FROM migration_quarantine WHERE source_table='legacy_encounters' AND source_id=?", (d["encounter_id"],)).fetchone()
+                    if in_leg and not in_q:
+                        deferred = True
+                        break
+                    cursor = cid
+                    _quarantine(conn, "legacy_billing_claims", cid, "ORPHAN_ENCOUNTER", d)
+                    quarantined += 1
+                    continue
+
+                cursor = cid
+                if amount_cents is None:
+                    _quarantine(conn, "legacy_billing_claims", cid, "INVALID_AMOUNT", d)
+                    quarantined += 1
+                    continue
+                if not icd10:
+                    _quarantine(conn, "legacy_billing_claims", cid, "INVALID_ICD10", d)
+                    quarantined += 1
+                    continue
+                if not billed_utc:
+                    _quarantine(conn, "legacy_billing_claims", cid, "INVALID_TIMESTAMP", d)
+                    quarantined += 1
+                    continue
+
+                mpi_id = _ensure_patient_mpi(conn, d["legacy_patient_id"], salt) or enc["mpi_id"]
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO billing_claims_v2
+                    (claim_id, encounter_id, mpi_id, campus_code, icd10_code, amount_cents, currency, status, billed_at_utc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (cid, enc["encounter_id"], mpi_id, d["campus_code"], icd10, amount_cents, d.get("currency", "USD"), d.get("status", "submitted"), billed_utc),
+                )
+                conn.execute(
+                    "DELETE FROM migration_quarantine WHERE source_table='legacy_billing_claims' AND source_id=?",
+                    (cid,),
+                )
+                processed += 1
+            batches += 1
+            run_batches += 1
+            _save_checkpoint(conn, job, cursor, batches, processed, quarantined)
+            conn.commit()
+            if deferred:
+                break
+        except Exception:
+            conn.rollback()
+            raise
     return {"job": job, "last_cursor": cursor, "batches_completed": batches, "rows_processed": processed, "rows_quarantined": quarantined, "deferred_for_upstream": deferred}
 
 
-def run_backfill(db_path: str, batch_size: int = 200, max_batches: int | None = None, resume: bool = False) -> dict:
+def run_backfill(
+    db_path: str,
+    batch_size: int = 200,
+    max_batches: int | None = None,
+    resume: bool = False,
+    stage: str = "all",
+) -> dict:
     conn = get_connection(db_path)
     try:
         init_v2_schema(conn)
         salt = get_pii_salt()
-        p_res = backfill_patients(conn, batch_size, max_batches, resume, salt)
-        e_res = backfill_encounters(conn, batch_size, max_batches, resume, salt)
-        a_res = backfill_attachments(conn, batch_size, max_batches, resume)
-        return {"patients": p_res, "encounters": e_res, "attachments": a_res}
+        out: dict = {}
+        if stage in ("all", "patients"):
+            out["patients"] = backfill_patients(conn, batch_size, max_batches, resume, salt)
+        if stage in ("all", "encounters"):
+            out["encounters"] = backfill_encounters(conn, batch_size, max_batches, resume, salt)
+        if stage in ("all", "attachments"):
+            out["attachments"] = backfill_attachments(conn, batch_size, max_batches, resume)
+        if stage in ("all", "claims"):
+            out["claims"] = backfill_claims(conn, batch_size, max_batches, resume, salt)
+        return out
     finally:
         conn.close()
 
@@ -402,8 +455,9 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=200)
     parser.add_argument("--max-batches", type=int, default=None)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--stage", default="all", choices=["all", "patients", "encounters", "attachments", "claims"])
     args = parser.parse_args()
-    res = run_backfill(args.db, args.batch_size, args.max_batches, args.resume)
+    res = run_backfill(args.db, args.batch_size, args.max_batches, args.resume, args.stage)
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 

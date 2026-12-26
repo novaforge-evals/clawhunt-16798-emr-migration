@@ -1,10 +1,10 @@
 {
-  "scanned_files": 54,
-  "secret_hits": 0,
+  "scanned_files": 82,
+  "issue_hits": 0,
   "hits": [],
+  "dockerfile_answer_leaks": [],
+  "workspace_env_sync": true,
   "lockfile_packages": 23,
   "undocumented_packages": [],
-  "license_present": true,
-  "provenance_present": true,
   "passed": true
 }

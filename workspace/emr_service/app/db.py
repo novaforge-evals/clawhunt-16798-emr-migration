@@ -1,4 +1,4 @@
-"""SQLite WAL connection helper for the legacy EMR service."""
+"""SQLite WAL connection helper for the legacy EMR service (5 flat source tables)."""
 from __future__ import annotations
 
 import sqlite3
@@ -30,8 +30,17 @@ def init_legacy_tables(conn: sqlite3.Connection) -> None:
             sex TEXT NOT NULL,
             phone TEXT NOT NULL,
             national_id TEXT NOT NULL,
+            home_address TEXT NOT NULL DEFAULT '',
             allergies_raw TEXT NOT NULL DEFAULT '[]',
             created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS legacy_patient_merges (
+            merge_id TEXT PRIMARY KEY,
+            source_legacy_id TEXT NOT NULL,
+            target_legacy_id TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            merged_at TEXT NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS legacy_encounters (
@@ -56,6 +65,18 @@ def init_legacy_tables(conn: sqlite3.Connection) -> None:
             mime_type TEXT NOT NULL,
             sha256_digest TEXT NOT NULL,
             uploaded_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS legacy_billing_claims (
+            claim_id TEXT PRIMARY KEY,
+            encounter_id TEXT NOT NULL,
+            legacy_patient_id TEXT NOT NULL,
+            campus_code TEXT NOT NULL,
+            diagnosis_code TEXT NOT NULL,
+            amount_raw TEXT NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            status TEXT NOT NULL DEFAULT 'submitted',
+            billed_at TEXT NOT NULL
         );
         """
     )
